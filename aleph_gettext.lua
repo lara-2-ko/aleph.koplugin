@@ -4,7 +4,7 @@ KOReader translates only the words it has in its own catalogue, so a
 KOReader set to another language showed Aleph half in English. Aleph now
 brings its own catalogue for what KOReader does not have:
 
-    l10n/<language>/aleph.po      (pt_BR, es, fr, it; l10n/aleph.pot lists every text)
+    l10n/<language>/aleph.po      (pt_BR, es, fr, it, ru; l10n/aleph.pot lists every text)
 
     local _ = require("aleph_gettext")
     _("Text")                         -- like KOReader's gettext
@@ -16,7 +16,7 @@ KOReader's translation is used when it has one, so Aleph's words match the
 rest of KOReader and the texts Aleph looks for on KOReader's buttons stay
 the same; Aleph's catalogue fills in the rest, and English is left where
 neither has the text. A language Aleph has no file for (pt_PT, es_MX,
-fr_CA, it_CH...) takes the closest one (pt_BR, es, fr, it).
+fr_CA, it_CH...) takes the closest one (pt_BR, es, fr, it, ru).
 
 Adding a language: copy l10n/aleph.pot to l10n/<code>/aleph.po (the code
 KOReader uses, as in koreader/l10n) and fill in the msgstr lines.
@@ -72,6 +72,15 @@ end
 local function pluralRule(header)
     local expr = header and header:match("plural%s*=%s*([^;\n]+)") or "n != 1"
     expr = expr:gsub("%s+", "")
+    -- Russian: three forms (1, 21 книга; 2-4 книги; 5-20 книг).
+    if expr:find("n%10", 1, true) and expr:find("n%100", 1, true) then
+        return function(n)
+            local d, h = n % 10, n % 100
+            if d == 1 and h ~= 11 then return 0 end
+            if d >= 2 and d <= 4 and (h < 10 or h >= 20) then return 1 end
+            return 2
+        end
+    end
     if expr == "(n>1)" or expr == "n>1" then
         return function(n) return n > 1 and 1 or 0 end
     end
@@ -214,7 +223,7 @@ function M.npgettext(ctx, msgid, msgid_plural, n)
     return M.ngettext(msgid, msgid_plural, n)
 end
 
--- The language Aleph's texts are in now ("pt_BR", "es", "fr", "it"), or nil for English.
+-- The language Aleph's texts are in now ("pt_BR", "es", "fr", "it", "ru"), or nil for English.
 function M.language()
     load()
     local _p, code = poFor(language())

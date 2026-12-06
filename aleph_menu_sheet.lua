@@ -31,7 +31,19 @@ local NAV = {
     { link = "collections", icon = "folder-open", label = function() return _("Collections") end, count = "collections" },
     { link = "genres", icon = "tag", label = function() return _("Genres") end, count = "genres" },
     { link = "history", icon = "clock", label = function() return _("History") end, count = "history" },
+    -- Aleph modification, 2026-11-21: Calibre-Web, once a server is set.
+    { link = "cweb", icon = "globe", label = function() return require("aleph_cweb").label(_("Calibre-Web")) end, count = "cweb",
+        when = function() return require("aleph_cweb").configured() end },
 }
+
+-- The entries shown: those without a condition, and those whose holds.
+local function navList()
+    local out = {}
+    for _i, entry in ipairs(NAV) do
+        if not entry.when or entry.when() then out[#out + 1] = entry end
+    end
+    return out
+end
 
 -- Which Go to entry the browser is showing, so the sheet can mark it.
 local function currentPlace(browser)
@@ -96,6 +108,7 @@ local function navGrid(w, d, ncols)
     local cw = math.floor((iw - (ncols - 1) * gap) / ncols)
     local rh = px(50)
     local rows = {}
+    local NAV = navList()
     for start = 1, #NAV, ncols do
         local cells = {}
         for index = start, math.min(#NAV, start + ncols - 1) do

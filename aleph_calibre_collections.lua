@@ -34,8 +34,20 @@ local logger = require("logger")
 
 local CC = {}
 
+CC.DEVICE_SMALL_MB = 4    -- 1.3.71: Calibre's device file over this is not read on a small device
+CC.DEVICE_FACTOR = 14    -- ... nor on any device unless this many times its size is free
 CC.MIN_GAP = 60          -- seconds between two runs
+CC.STOP_KB = 120 * 1024   -- 1.3.93: the reading ends by itself below this much free memory
 CC.TIMEOUT = 300         -- the background reading is stopped after this
+-- Aleph modification, 2026-11-23 (1.3.33): crash.log of a Paperwhite that
+-- froze after 42 downloads from Calibre-Web: each download asked for a run
+-- (a forced one, after the library scan), and a run for a book with no
+-- column in its OPF opened Calibre's device file, 618 MB there, in the
+-- background process. Now that file is not read above this size (as
+-- aleph_cweb.lua already did), runs asked for close together are made once,
+-- when they stop, and the reading is heavy work (aleph_job.lua: one at a time).
+CC.MAX_DEVICE_FILE = 40 * 1048576
+CC.SETTLE = 20           -- a run asked for within this of the last waits, and is made once this long after the last ask
 
 local running = false
 local last_run = 0
@@ -160,6 +172,32 @@ local function deviceIndex(file, isColumn, tag)
     local hit = device_files[cache_key]
     if hit and hit.mtime == mtime then return hit.map end
     local map = {}
+    local size = lfs.attributes(file, "size") or 0
+    if size > CC.MAX_DEVICE_FILE then
+        pcall(function() logger.warn("Aleph: Calibre collections: Calibre's device file too big to read,",
+            math.floor(size / 1048576), "MB:", file) end)
+        device_files[cache_key] = { mtime = mtime, map = map }
+        return map
+    end
+    -- 1.3.71: decoding the whole file takes many times its size in memory
+    -- (a 24 MB file: the Paperwhite stood still for 30-60 s, crash.log 25 Nov
+    -- 10:57 and 10:59, with 220-370 MB free, and the background process that
+    -- decoded it never finished, so the next start began again). A small
+    -- device does not decode more than DEVICE_SMALL_MB; any device not unless
+    -- DEVICE_FACTOR times the file's size is free. Its books keep what their
+    -- own OPF says.
+    local skip
+    pcall(function()
+        local Mem = require("aleph_mem")
+        local avail = Mem.availableKB()
+        if Mem.small() and size > CC.DEVICE_SMALL_MB * 1048576 then skip = "a small device" end
+        if avail and size * CC.DEVICE_FACTOR > avail * 1024 then skip = "memory short (" .. math.floor(avail / 1024) .. " MB free)" end
+    end)
+    if skip then
+        pcall(function() logger.info("Aleph: Calibre collections: Calibre's device file (" .. math.floor(size / 1048576) .. " MB) not read:", skip) end)
+        device_files[cache_key] = { mtime = mtime, map = map }
+        return map
+    end
     pcall(function()
         local books
         local ok_rj, rapidjson = pcall(require, "rapidjson")
@@ -350,8 +388,25 @@ end
 
 -- Reads what changed (in the background when it can) and syncs. books: the
 -- library's books; on_done(n): n places changed. False when nothing ran.
+local later_task
+-- One run, CC.SETTLE seconds after the last time one was asked for.
+local function later(books, on_done)
+    local UIManager = require("ui/uimanager")
+    if later_task then UIManager:unschedule(later_task) end
+    later_task = function()
+        later_task = nil
+        CC.sync(books, on_done, true)
+    end
+    UIManager:scheduleIn(CC.SETTLE, later_task)
+end
+
 function CC.sync(books, on_done, force)
-    if running or not CC.enabled() or type(books) ~= "table" then return false end
+    if not CC.enabled() or type(books) ~= "table" then return false end
+    -- Asked for again while running, or (forced) soon after: one run later.
+    if running or (force and os.time() - last_run < CC.SETTLE) then
+        if force then later(books, on_done) end
+        return false
+    end
     if not force and os.time() - last_run < CC.MIN_GAP then return false end
     running, last_run = true, os.time()
     local state = loadState()
@@ -371,23 +426,47 @@ function CC.sync(books, on_done, force)
     local out = stateFile() .. ".read"
     if Job.available() then
         os.remove(out)
-        local pid = Job.start(function()
+        local pid, why = Job.start(function()
+            -- 1.3.93: the pause was 400, so garbage grew to four times the
+            -- live data: the device went from 364 MB free to 30 MB within 20
+            -- seconds and the screen stood still for 27 minutes (crash.log
+            -- 25 Nov 18:23). Now it collects often and stops by itself when
+            -- the device runs short.
+            collectgarbage("setpause", 150)
+            local Mem = require("aleph_mem")
             local got = {}
             for _i, item in ipairs(list) do
                 local ok, names = pcall(CC.read, item.path)
                 got[item.path] = { m = item.m, s = item.s, o = item.o, c = ok and names or false }
+                if _i % 20 == 0 then
+                    collectgarbage("collect")
+                    local avail = Mem.availableKB()
+                    if avail and avail < CC.STOP_KB then break end
+                end
                 -- Written as it goes, so a stop for time keeps what was read.
                 if _i % 100 == 0 then File.write(out, got) end
             end
             File.write(out, got)
-        end, { optional = true, name = "calibre collections" })
+        end, { optional = true, name = "calibre collections", heavy = true })
+        -- Covers or Calibre-Web's catalogue being read, or memory short:
+        -- later, in the background still (1.3.33: not read here instead,
+        -- where it would hold up the screen and take KOReader's own memory).
+        if not pid and (why == "busy" or why == "low memory") then
+            running = false
+            later(books, on_done)
+            return false
+        end
         if pid then
-            Job.watch(pid, { every = 1, timeout = CC.TIMEOUT, on_done = function()
+            local t_start, n_list = os.time(), #list
+            Job.watch(pid, { every = 1, timeout = CC.TIMEOUT, on_done = function(late)
                 local got = File.read(out)
                 os.remove(out)
+                local n_got = 0
                 if type(got) == "table" then
-                    for path, e in pairs(got) do state.books[path] = e end
+                    for path, e in pairs(got) do state.books[path] = e; n_got = n_got + 1 end
                 end
+                -- 1.3.71: how much it was and how long it took, in crash.log.
+                pcall(function() logger.info("Aleph: Calibre collections: read", n_got, "of", n_list, "book(s) in", os.time() - t_start, "s", late and "(stopped for time)" or "") end)
                 finish(state, books, on_done)
             end })
             return true

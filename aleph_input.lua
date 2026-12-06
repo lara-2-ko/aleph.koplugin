@@ -99,7 +99,46 @@ function Prompt:_style()
     end)
     self._aleph_hits = hits
     group[#group] = row
+    -- Aleph modification, 2026-11-21: a password field gets an eye, to see
+    -- what is typed (and hide it again).
+    if self.text_type == "password" then
+        self._aleph_eye_at = #group
+        table.insert(group, #group, self:_eyeRow(inner_w, pad))
+    end
     group._size, group._offsets = nil, nil
+end
+
+function Prompt:_eyeRow(inner_w, pad)
+    local shown = self._aleph_shown == true
+    local row, hits = BoardUI.collectHits(function()
+        local eye = BoardUI.hit(BoardUI.hstack({ h = px(40), gap = px(8) }, {
+            BoardUI.icon(shown and "eye-off" or "eye", px(20), { sw = 2.25 }),
+            BoardUI.text(shown and _("Hide password") or _("Show password"), { s = 14 }),
+        }), { kind = "eye" })
+        return BoardUI.vstack({ w = self.width, pad = { 0, pad, px(10), pad } }, {
+            BoardUI.hstack({ w = inner_w }, { eye, BoardUI.flex(0) }),
+        })
+    end)
+    self._aleph_eye_hits = hits
+    return row
+end
+
+-- Shows or hides the password as typed.
+function Prompt:_toggleEye()
+    self._aleph_shown = not self._aleph_shown
+    local field = self._input_widget
+    if field then
+        field.text_type = self._aleph_shown and "text" or "password"
+        field.show_password = self._aleph_shown
+        pcall(field.initTextBox, field, field:getText())
+    end
+    local group = self.vgroup
+    if self._aleph_eye_at and group[self._aleph_eye_at] then
+        local pad = px(16)
+        group[self._aleph_eye_at] = self:_eyeRow(self.width - 2 * pad, pad)
+        group._size, group._offsets = nil, nil
+    end
+    UIManager:setDirty(self, "ui")
 end
 
 function Prompt:_run(kind)
@@ -114,6 +153,12 @@ end
 
 function Prompt:onTap(arg, ges)
     if ges and ges.pos then
+        for _i, area in ipairs(self._aleph_eye_hits or {}) do
+            if area.dimen and ges.pos:intersectWith(area.dimen) then
+                self:_toggleEye()
+                return true
+            end
+        end
         for index = #(self._aleph_hits or {}), 1, -1 do
             local area = self._aleph_hits[index]
             if area.dimen and ges.pos:intersectWith(area.dimen) then
@@ -134,6 +179,7 @@ function Input.prompt(o)
         input = tostring(o.text or ""),
         input_hint = o.hint,
         input_type = o.input_type,
+        text_type = o.text_type, -- "password": shown as dots
         ok_label = o.ok_label,
         on_ok = o.on_ok,
         enter_callback = function() dialog:_run("ok") end,

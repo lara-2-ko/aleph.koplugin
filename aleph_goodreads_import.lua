@@ -411,7 +411,7 @@ function Import.apply(plan, lib)
     for _i, ch in ipairs(changes) do
         local b = ch.book
         try(function()
-            local summary = lib:saveSummary(b, function(summary)
+            local summary, saved = lib:saveSummary(b, function(summary)
                 if ch.status then
                     summary.status = STATUS[ch.status]
                     if ch.status == "read" then summary.modified = ch.date end
@@ -419,6 +419,7 @@ function Import.apply(plan, lib)
                 if ch.rating then summary.rating, summary.aleph_rating = ch.rating, nil end
                 if ch.date_only then summary.modified = ch.date_only end
             end)
+            if saved == false then return end   -- 1.3.963: not saved: nothing is shown as changed
             if ch.date_only and not ch.status then b.finishedOn = summary.modified end
             if ch.status then
                 b.readStatus = ch.status

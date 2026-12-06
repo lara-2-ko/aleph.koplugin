@@ -367,7 +367,11 @@ function Core.work(Api, settings, ops)
                 local res = backend:_add_to_shelf(id, "read", "")
                 if not (res and res.ok) then r.error = res and res.error_text or "status"; return end
                 update.status, update.shelf = 1, "read"
-                if (st.session_count or 0) == 0 then
+                -- A book on Currently Reading already has a session (with its
+                -- start date) and Goodreads finishes it when the book moves to
+                -- Read. Adding a dated session on top made a second reading.
+                -- Only a book that was never being read gets one added.
+                if st.shelf ~= "currently-reading" and st.session_count == 0 then
                     local d = backend:set_date_finished(id, op.date)
                     if d and d.ok and d.date_read then update.date_read = d.date_read end
                 end
@@ -642,6 +646,24 @@ function Core.page(ui, page)
     try(require("aleph_goodreads_track").tick, h)
 end
 
+-- 1.3.38: going to sleep with the book open: its exact percentage, now
+-- (online) or queued, as at closing; the book stays open here.
+function Core.sleep(ui)
+    local h = host
+    if not h or h.ui ~= ui then return end
+    local file = ui.document and ui.document.file
+    if not (file and h:_canAutoSync(file)) then return end
+    local Track = require("aleph_goodreads_track")
+    if online() then
+        try(Track.tick, h, { force = true })
+    else
+        try(function()
+            local plan = Track.plan(h, { force = true })
+            if plan and plan.percent then Core.queueProgress(file, plan.percent) end
+        end)
+    end
+end
+
 -- The book closes (Board:onCloseDocument): its percentage, now or later.
 function Core.close(ui)
     local h = host
@@ -718,7 +740,7 @@ function Core.readerMenu(ui)
         on_ok = function()
             if not tracked then S:updateBookSetting(file, { sync = true }) end
             local started = false
-            try(function() started = Track.tick(h, { force = true, ensure = true }) end)
+            try(function() started = Track.tick(h, { force = true, ensure = true, resend = true }) end)
             if started then toast(_("Sending to Goodreads…"))
             elseif not online() then toast(_("No internet: it is sent when Goodreads can be reached"))
             elseif not tracked then toast(_("This book is tracked now")) end

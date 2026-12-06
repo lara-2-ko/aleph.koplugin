@@ -912,6 +912,17 @@ end
 -- At most 48 covers and 12 MB of them; the least recently drawn go first.
 local COVER_CACHE_MAX = 48
 local COVER_CACHE_BYTES = 12 * 1024 * 1024
+-- Aleph modification, 2026-11-24 (1.3.38): half on a device with little
+-- memory (a Paperwhite: aleph_mem.lua, Mem.small).
+local cover_limits
+local function coverLimits()
+    if not cover_limits then
+        local small = false
+        pcall(function() small = require("aleph_mem").small() end)
+        cover_limits = small and { 24, 6 * 1024 * 1024 } or { COVER_CACHE_MAX, COVER_CACHE_BYTES }
+    end
+    return cover_limits[1], cover_limits[2]
+end
 local cover_cache = {}
 local cover_order = {}
 local cover_bytes = 0
@@ -972,7 +983,8 @@ local function cachedCover(path, w, h, tol)
     cover_bytes = cover_bytes + hit.bytes
     table.insert(cover_order, key)
     -- The newest stays even when it alone is over the budget.
-    while #cover_order > 1 and (#cover_order > COVER_CACHE_MAX or cover_bytes > COVER_CACHE_BYTES) do
+    local max_n, max_bytes = coverLimits()
+    while #cover_order > 1 and (#cover_order > max_n or cover_bytes > max_bytes) do
         local old = table.remove(cover_order, 1)
         local entry = cover_cache[old]
         if entry then
@@ -986,6 +998,9 @@ end
 
 -- Keeps only the covers drawn last: at most max_count of them and
 -- max_bytes in all. For when the screen that drew them closes.
+-- 1.3.35 (diagnostic): the covers kept in memory: count, bytes.
+function BoardUI.coverStats() return #cover_order, cover_bytes end
+
 function BoardUI.trimCoverCache(max_count, max_bytes)
     while #cover_order > 0 and (#cover_order > max_count or cover_bytes > max_bytes) do
         local old = table.remove(cover_order, 1)

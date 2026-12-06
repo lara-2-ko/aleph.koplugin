@@ -40,6 +40,38 @@ KeyNav.install(Browser)
 function Browser:paintTo(bb, x, y)
     InputContainer.paintTo(self, bb, x, y)
     KeyNav.paint(self, bb)
+    if self._clock_stopped then
+        self._clock_stopped = nil
+        self:armClock()
+    end
+    -- 1.3.34: Home asked to be built again while covered: built now that it
+    -- shows (right after this paint, so the screen does not wait).
+    if self._rebuild_pending and not self._rebuild_planned then
+        self._rebuild_planned = true
+        UIManager:nextTick(function()
+            self._rebuild_planned = nil
+            if self._rebuild_pending and not self.closed then self:updateItems() end
+        end)
+    end
+end
+-- Aleph modification, 2026-11-23 (1.3.34): whether a full-screen window of
+-- another plugin (Silverfish's, KOReader's own settings) is open above this
+-- one. crash.log 23 Nov 20:08: Home was built twice behind Silverfish's
+-- window (Lua 93 -> 123 MB) on a Kindle already short of memory, which then
+-- froze. While covered, Home is built once, when it shows again.
+function Browser:coveredByWindow()
+    local stack = UIManager._window_stack
+    if type(stack) ~= "table" then return false end
+    local mine
+    for i = #stack, 1, -1 do
+        if stack[i].widget == self then mine = i; break end
+    end
+    if not mine then return false end
+    for i = mine + 1, #stack do
+        local w = stack[i].widget
+        if type(w) == "table" and w.covers_fullscreen and not w.invisible then return true end
+    end
+    return false
 end
 -- Nothing further left or right of the mark: the page is turned.
 function Browser:navEdge(dx)
@@ -62,6 +94,44 @@ function Browser:init()
     KeyNav.keys(self)
     self.show_dashboard_menu = function() self:showMenu() end
     self:updateItems()
+    -- 1.3.83 (diagnostic), lightened in 1.3.97: while Aleph is open, once a
+    -- minute (was every 10 s: it woke KOReader six times as often, and 115
+    -- lines of one log were this) a look at the memory and at how late the look
+    -- came. Written to crash.log only when the screen was blocked, when the
+    -- device is short of memory, or as a pulse every 10 minutes. Stops when
+    -- Aleph closes.
+    pcall(function()
+        local UIManager = require("ui/uimanager")
+        local BEAT = 60
+        local expect = os.time() + BEAT
+        local beats = 0
+        local function beat()
+            if self.closed then return end
+            beats = beats + 1
+            local late = os.time() - expect
+            local Mem = require("aleph_mem")
+            local trouble = false
+            pcall(function()
+                local logger = require("logger")
+                if late > 10 then
+                    -- 1.3.86: a sleep of the e-reader is not a blocked screen (crash.log f68db871:
+                    -- "blocked 103 s" on the first beat after waking, with 411 MB free and no job).
+                    local slept = self.slept_at and self.slept_at >= expect - BEAT - 5
+                    if slept then logger.info("Aleph: the e-reader slept", late + BEAT, "s")
+                    else trouble = true; logger.warn("Aleph: the screen was blocked for", late + BEAT, "s;", Mem.summary()) end
+                end
+                if Mem.low(Mem.need(Mem.RELIEVE_KB, Mem.RELIEVE_SMALL_KB)) then trouble = true end
+                if trouble or beats % 10 == 0 then
+                    local ok_j, Job = pcall(require, "aleph_job")
+                    logger.info("Aleph: open:", Mem.summary(), "- jobs running:", ok_j and Job.liveCount and Job.liveCount() or "?")
+                end
+            end)
+            pcall(function() Mem.relieve("while open") end)
+            expect = os.time() + BEAT
+            UIManager:scheduleIn(BEAT, beat)
+        end
+        UIManager:scheduleIn(BEAT, beat)
+    end)
     -- Redraws the header (clock, battery) when the board is the screen on top:
     -- only the status corner, unless the page shows the time elsewhere.
     self.status_refresh = function()
@@ -78,6 +148,13 @@ function Browser:init()
         if self:statusVisible() then
             if self:needsFullTick() or not self:refreshStatusOnly() or not self:refreshMinuteTiles() then self:updateItems() end
         end
+        -- 1.3.38: under a book or another full-screen window the tick stops
+        -- (it woke KOReader each minute to draw nothing); paintTo starts it
+        -- again when Home shows.
+        if self:coveredByWindow() then
+            self._clock_stopped = true
+            return
+        end
         self:armClock()
     end
     self:armClock()
@@ -91,14 +168,28 @@ end
 -- redraw of the page sets it again too, should a wake-up go unheard.
 function Browser:armClock()
     if self.closed or self._clock_armed or not self.clock_task then return end
+    -- 1.3.97: Settings > Home > Clock updates: every minute, every 5 minutes,
+    -- or not by itself (the wake-up and any redraw still bring the time right).
+    local minutes = require("aleph_prefs").clockMinutes()
+    if minutes == 0 then return end
+    local span = minutes * 60
     self._clock_armed = true
-    UIManager:scheduleIn(60 - os.time() % 60 + 1, self.clock_task)
+    UIManager:scheduleIn(span - os.time() % span + 1, self.clock_task)
+end
+-- The setting changed: the tick is set again at the new pace.
+function Browser:rearmClock()
+    if self.closed or not self.clock_task then return end
+    require("ui/uimanager"):unschedule(self.clock_task)
+    self._clock_armed = false
+    self:armClock()
 end
 function Browser:onSuspend()
+    self.slept_at = os.time()
     if self.clock_task then UIManager:unschedule(self.clock_task) end
     self._clock_armed = false
 end
 function Browser:onResume()
+    self.woke_at = os.time()
     if self.closed or not self.clock_task then return end
     -- Soon after waking (the clock on screen is the one from before the
     -- sleep), then each minute again.
@@ -135,14 +226,272 @@ function Browser:refreshStatusOnly()
     return true
 end
 function Browser:persistSetting(key, value)
+    local was = self.settings[key]
     self.settings[key] = value
+    -- 1.3.57: a reading goal changed here is stamped (the newest change wins
+    -- when Aleph sync brings the goals of the other e-reader) and sent soon.
+    local is_goal = require("aleph_goal_sync").isGoal(key)
+    if is_goal then require("aleph_goal_sync").noteChange(self.settings, key) end
     G_reader_settings:saveSetting("aleph", self.settings)
+    if is_goal then pcall(function() require("aleph_goal_sync").changedSoon() end) end
     -- Written out now, so a restart or a power-off cannot lose it.
-    if key == "open_home" then G_reader_settings:flush() end
+    -- 1.3.74: only when it changed (the file is all of KOReader's settings).
+    if key == "open_home" and was ~= value then G_reader_settings:flush() end
 end
 function Browser:dashboardMode() return self.mode == "home" end
 function Browser:menuChromeHeight() return 0, 0 end
 function Browser:isOnDevice(book) return book and book.path ~= nil end
+-- Aleph modification, 2026-11-21 (1.3.17): the Library shows the books on
+-- this device or Calibre-Web's (aleph_cweb_library.lua).
+function Browser:library()
+    if self.library_source == "cweb" then
+        -- 1.3.41: the library is drawn at once, "Loading…" where the books
+        -- go (the source can be switched to this device's meanwhile); the
+        -- catalogue is read just after, then the books are drawn.
+        local CL = require("aleph_cweb_library")
+        if CL.needsLoad and CL.needsLoad() then
+            CL.loadSoon(function()
+                if not self.closed and self.mode == "library" and self.library_source == "cweb" then self:updateItems() end
+            end)
+            return nil
+        end
+        return CL.library(self)
+    end
+    return self.local_library
+end
+function Browser:bookById(id)
+    local b = self.by_id and self.by_id[id]
+    if b then return b end
+    if type(id) == "string" and id:sub(1, 3) == "cw:" then return require("aleph_cweb_library").book(id, self) end
+    return nil
+end
+-- A Calibre-Web book's cover: the device's copy's when it is here, else the
+-- one fetched from Calibre-Web into the cache (asked for after the page is
+-- drawn, the next page's after this one's).
+function Browser:prepareCwebCover(book, prefetch)
+    local lb = book.local_book
+    if lb then
+        self:prepareCover(lb, prefetch)
+        if lb.cover_path then book.cover_path = lb.cover_path; return book end
+    end
+    local CW = require("aleph_cweb")
+    local f = CW.coverFile(book.cw)
+    if f then book.cover_path = f; return book end
+    book.cover_path = nil
+    -- The device's copy's cover is still being made: no need to fetch one.
+    if lb and not lb.cover_checked then return book end
+    if not book.cw.thumb or (CW.coverTried(book.cw) and not CW.coversBusy()) then
+        book.cover_checked = true
+        return book
+    end
+    local list = prefetch and self.cweb_cover_next or self.cweb_cover_want
+    if list then list[#list + 1] = book.cw end
+    return book
+end
+function Browser:fetchCwebCovers()
+    local want, nxt = self.cweb_cover_want, self.cweb_cover_next
+    if not want or (#want == 0 and #(nxt or {}) == 0) then return end
+    -- 1.3.25: not while the catalogue is being read (two background
+    -- processes at once cost the memory twice); the page is drawn again
+    -- when it is done, and asks then.
+    if require("aleph_cweb_library").state().syncing then return end
+    for _i, e in ipairs(nxt or {}) do want[#want + 1] = e end
+    require("aleph_cweb").covers(want, function()
+        if not self.closed and (self.mode == "library" or self.mode == "detail") then self:updateItems() end
+    end)
+end
+local function confirm(title, body, ok_text, ok)
+    local built = pcall(function()
+        require("aleph_confirm").show{ title = title, text = body, ok_label = ok_text, on_ok = ok }
+    end)
+    if not built then
+        UIManager:show(require("ui/widget/confirmbox"):new{ text = title .. "\n\n" .. body, ok_text = ok_text, ok_callback = ok })
+    end
+end
+local function toast(str, glyph)
+    try(function() require("aleph_toast").show(str, { icon = glyph or "info", timeout = 3 }) end)
+end
+-- Reads Calibre-Web's catalogue again in the background (at most every
+-- few minutes unless forced); the page is redrawn as it comes.
+function Browser:cwebSync(force)
+    local CL = require("aleph_cweb_library")
+    local started = CL.sync(force, function(ok)
+        if self.closed then return end
+        if force and not ok then
+            local st = CL.state()
+            toast(require("aleph_cweb_page").whyText(st.err, st.err_code))
+        end
+        if self.mode == "library" or self.mode == "detail" then self:updateItems() end
+    end, function()
+        if not self.closed and self.mode == "library" and self.library_source == "cweb" and not CL.state().has then self:updateItems() end
+    end)
+    if force and not started and not CL.state().syncing then
+        local st = CL.state()
+        toast(require("aleph_cweb_page").whyText(st.err or (st.busy and "working")
+            or (not require("aleph_cweb").online() and "offline") or "network"))
+    end
+    return started
+end
+function Browser:setLibrarySource(src)
+    src = (src == "cweb" and require("aleph_cweb").configured()) and "cweb" or "local"
+    if src == self.library_source then return end
+    self.library_source = src
+    self.select = nil; self.page = 1
+    if not self.library_scoped then self:persistSetting("library_source", src) end
+    self:updateItems()
+end
+-- A book of Calibre-Web's to the device, or its newer file over the one here.
+function Browser:cwebDownload(b, mode)
+    local CW = require("aleph_cweb")
+    local file
+    if mode == "update" then
+        file = CW.bestFile(b.cw, b.local_ext)
+        if not file or file.ext ~= b.local_ext then return end
+    else
+        file = require("aleph_detail").cwebFile(self, b)
+    end
+    if not file then return end
+    self.cweb_busy = { id = b.id, mode = mode }
+    self:updateItems()
+    require("aleph_cweb_library").download(self, b, file, mode, function(ok, why, code)
+        self.cweb_busy = nil
+        if ok and why == "already" then toast(_("Already on this device: not downloaded again."), "check")
+        elseif ok and why == "unchecked" then require("aleph_cweb_page").sayUnchecked()
+        elseif ok then toast(mode == "update" and _("Updated.") or _("Downloaded."), "check")
+        else toast(require("aleph_cweb_page").whyText(why, code)) end
+        if not self.closed then self:updateItems() end
+    end)
+end
+-- Aleph modification, 2026-11-24 (1.3.44): every book with a newer file in
+-- Calibre-Web updated, one after another (the e-reader's memory does not bear
+-- two at once). The library's header says how far it is.
+function Browser:cwebUpdateAll()
+    local lib = self.library_source == "cweb" and self:library() or nil
+    local list = lib and lib.updatable and lib:updatable() or {}
+    if #list == 0 then toast(_("No books to update.")); return end
+    if self.cweb_bulk then return end
+    require("aleph_confirm").show{
+        title = T(_.ngettext("Update %1 book?", "Update %1 books?", #list), #list),
+        text = require("aleph_cweb").label(_("Each file on this device is replaced with Calibre-Web's, one after another. Reading positions, highlights and notes stay, though a highlight can move if the text changed. You can keep using Aleph meanwhile.")),
+        ok_label = _("Update all"),
+        on_ok = function() self:cwebUpdateRun(list) end,
+    }
+end
+-- 1.3.951: mode "download" gets a list of books not on this device instead.
+function Browser:cwebUpdateRun(list, mode)
+    local CW, CL = require("aleph_cweb"), require("aleph_cweb_library")
+    local down = mode == "download"
+    local bulk = { total = #list, done = 0, failed = 0, already = 0, at = 0, down = down }
+    self.cweb_bulk = bulk
+    local function refresh() if not self.closed then self:updateItems() end end
+    local function finish(why)
+        self.cweb_bulk = nil
+        local msg = down and T(_.ngettext("%1 book downloaded.", "%1 books downloaded.", bulk.done), bulk.done)
+            or T(_.ngettext("%1 book updated.", "%1 books updated.", bulk.done), bulk.done)
+        if bulk.already > 0 then msg = msg .. " " .. T(_("%1 already on this device."), bulk.already) end
+        if bulk.failed > 0 then msg = msg .. " " .. (down and T(_("%1 could not be downloaded."), bulk.failed)
+            or T(_.ngettext("%1 could not be updated.", "%1 could not be updated.", bulk.failed), bulk.failed)) end
+        if why == "memory" then
+            msg = msg .. " " .. (down and _("Stopped: the device is short of memory. Wait a moment and select the rest again.")
+                or _("Stopped: the device is short of memory. Wait a moment and tap Update all again."))
+        elseif why == "stopped" then msg = msg .. " " .. _("Stopped.")
+        elseif why then msg = msg .. " " .. require("aleph_cweb_page").whyText(why) end
+        toast(msg, bulk.failed == 0 and not why and "check" or nil)
+        pcall(function() require("logger").info("Aleph: Calibre-Web:", down and "download several:" or "update all:", bulk.done, down and "downloaded," or "updated,", bulk.failed, "failed of", bulk.total, why or "") end)
+        refresh()
+    end
+    local step
+    step = function()
+        bulk.at = bulk.at + 1
+        local b = list[bulk.at]
+        if not b then return finish() end
+        if bulk.stop then bulk.at = bulk.at - 1; return finish("stopped") end
+        if not CW.online() then return finish("offline") end
+        local file
+        if down then file = require("aleph_detail").cwebFile(self, b)
+        else
+            file = CW.bestFile(b.cw, b.local_ext)
+            if not (file and file.ext == b.local_ext and b.path) then file = nil end
+        end
+        if not file then
+            bulk.failed = bulk.failed + 1
+            return step()
+        end
+        refresh()
+        -- 1.3.59: the next book waits while the device is short of memory
+        -- (a download's process, and a library scan, took the Paperwhite's
+        -- last: killed in the middle of Update all, 24 Nov): memory freed
+        -- first, then a look every few seconds for up to a minute; after that
+        -- the update stops here and says so.
+        local function go()
+            CL.download(self, b, file, down and "download" or "update", function(ok, why)
+                if ok and why == "already" then bulk.already = bulk.already + 1
+                elseif ok then b.update = false; bulk.done = bulk.done + 1
+                else
+                    bulk.failed = bulk.failed + 1
+                    -- Nowhere to put them: the rest would fail the same way.
+                    if why == "offline" or (down and why == "folder") then return finish(why) end
+                end
+                -- Not from within the last one's answer: a list of books already
+                -- here would nest a call for each.
+                require("ui/uimanager"):nextTick(function() if self.cweb_bulk == bulk then step() end end)
+            end)
+        end
+        local Mem = require("aleph_mem")
+        local need = Mem.need(130 * 1024, 170 * 1024)
+        if Mem.low(need) then
+            pcall(Mem.relieve, down and "download several" or "update all")
+            local waited = 0
+            local function look()
+                if self.closed or not self.cweb_bulk then return end
+                if not Mem.low(need) then return go() end
+                waited = waited + 4
+                if waited >= 60 then
+                    bulk.at = bulk.at - 1 -- this book was not updated
+                    return finish("memory")
+                end
+                collectgarbage("collect")
+                require("ui/uimanager"):scheduleIn(4, look)
+            end
+            require("ui/uimanager"):scheduleIn(4, look)
+            return
+        end
+        go()
+    end
+    step()
+end
+-- 1.3.951: the selected books of Calibre-Web that are not on this device.
+Browser.CWEB_DOWNLOAD_MAX = 50
+function Browser:cwebToDownload()
+    local sel, out = self.select, {}
+    if not sel then return out end
+    for _i, b in ipairs(self.results or {}) do
+        if sel.ids[b.id] and not b.on_device and b.cw then out[#out + 1] = b end
+    end
+    return out
+end
+function Browser:cwebDownloadSelected()
+    local list = self:cwebToDownload()
+    if #list == 0 then toast(_("The books you selected are already on this device.")); return end
+    if self.cweb_bulk then toast(_("Wait for the books being downloaded to finish.")); return end
+    if not require("aleph_cweb").online() then toast(_("Turn on Wi-Fi first.")); return end
+    local max = self.CWEB_DOWNLOAD_MAX
+    local first = {}
+    for i = 1, math.min(max, #list) do first[i] = list[i] end
+    local size = 0
+    for _i, b in ipairs(first) do size = size + (tonumber(b.size) or 0) end
+    local body = _("They are downloaded one after another. You can keep using Aleph meanwhile; to stop, open Sort and filter.")
+    if #list > max then body = T(_("Only the first %1 are downloaded at a time."), max) .. " " .. body end
+    if size > 0 then body = body .. "\n\n" .. T(_("About %1 MB."), string.format("%.0f", math.max(1, size / 1048576))) end
+    require("aleph_confirm").show{
+        title = T(_.ngettext("Download %1 book?", "Download %1 books?", #first), #first),
+        text = body, ok_label = _("Download"),
+        on_ok = function()
+            self.select = nil
+            self:cwebUpdateRun(first, "download")
+        end,
+    }
+end
 function Browser:onDeviceCount() return #self.local_library.books end
 function Browser:boardBookMd5(book) return book and book.md5 end
 function Browser:getCurrentDownloadDir() return self.settings.library_roots[1] end
@@ -156,6 +505,7 @@ end
 -- Covers on screen are extracted first. `prefetch` marks covers that are not
 -- drawn yet (the library's next page), extracted only when nothing visible waits.
 function Browser:prepareCover(book, prefetch)
+    if book.cw then return self:prepareCwebCover(book, prefetch) end
     local b = self.by_id[book.id] or book
     -- A cover whose file could not be read when it was last drawn: if the
     -- file is gone (the cache was cleared), the cover is made again.
@@ -185,7 +535,11 @@ end
 -- waiting for the whole queue; prefetched covers never trigger a redraw.
 function Browser:showNewCovers(last)
     local now = os.time()
-    if self.cover_dirty and (last or now - (self.cover_painted or 0) >= 2) then
+    -- 1.3.63: new covers show at most every 5 s while a batch goes on (was
+    -- 2 s): each time the whole page is built again (Lua 50 -> 118 MB at its
+    -- peak) and 11 covers made 7 builds in 13 s (crash.log 24 Nov 20:13). The
+    -- last one of a batch still shows at once.
+    if self.cover_dirty and (last or now - (self.cover_painted or 0) >= 5) then
         self.cover_dirty = false; self.cover_painted = now
         self:updateItems()
     end
@@ -292,8 +646,43 @@ function Browser:cover(book, w, h)
     self:prepareCover(book)
     return UI.cover(book, w, h, { path = book.cover_path })
 end
+-- Aleph modification, 2026-11-24 (1.3.38): Home's rebuilds combined. Home
+-- was built again in full for every event (a download, a scan, covers
+-- arriving, a setting), several times within seconds (crash.log 23 Nov: Lua
+-- 56 -> 128 MB over a few). Now a build answers at once, and further asks in
+-- the next REBUILD_GAP seconds are made as one build at its end. The Library
+-- and a book's page are still built at once every time.
+local REBUILD_GAP = 0.5
+local now_s = function()
+    local ok, t = pcall(function() local time = require("ui/time"); return time.to_s(time.now()) end)
+    return ok and tonumber(t) or os.time()
+end
 function Browser:updateItems()
     if self.closed then return end
+    -- 1.3.34: Home behind another full-screen window waits (see coveredByWindow).
+    if self.mode == "home" and self:coveredByWindow() then
+        self._rebuild_pending = true
+        return
+    end
+    if self.mode == "home" and self._built_at then
+        local since = now_s() - self._built_at
+        if since < REBUILD_GAP then
+            if not self._rebuild_task then
+                self._rebuild_task = function()
+                    self._rebuild_task = nil
+                    if not self.closed then self:updateItems() end
+                end
+                UIManager:scheduleIn(REBUILD_GAP - since, self._rebuild_task)
+            end
+            return
+        end
+    end
+    if self._rebuild_task then
+        UIManager:unschedule(self._rebuild_task)
+        self._rebuild_task = nil
+    end
+    self._built_at = now_s()
+    self._rebuild_pending = nil
     self._built_hour = os.date("%Y%m%d%H")
     Metrics.setUserScale(self.settings.ui_scale or 1)
     local m = Metrics.refresh()
@@ -307,6 +696,7 @@ function Browser:updateItems()
         self._by_id_books, self._by_id_rev, self._by_id_count = lib.books, lib.revision, #lib.books
     end
     self:armClock()
+    self.cweb_cover_want, self.cweb_cover_next = {}, {}
     local screen
     if self.mode == "home" then
         local g = Layout.geometry(px, m.w, m.h, m.LW)
@@ -335,6 +725,7 @@ function Browser:updateItems()
     if old then old:free() end
     UIManager:setDirty(self, "ui", nil, true)
     self:queueCovers()
+    self:fetchCwebCovers()
 end
 
 function Browser:button(label, action, w, dark)
@@ -358,12 +749,12 @@ end
 -- BookOrbit's list page, drawn from local books: header with the device
 -- status, a Sort / Filter / Collection toolbar with the List / Grid switch, the
 -- books, an A-Z thumb index and a pager that opens Jump.
-local SORTS = { "title", "author", "series", "recently_added", "last_read" }
-local SORT_LABELS = { _("Title"), _("Author"), _("Series"), _("Added"), _.pgettext("Sort by", "Read") }
-local TIME_SORTS = { recently_added = true, last_read = true }
+local SORTS = { "title", "author", "series", "recently_added", "last_read", "published" }
+local SORT_LABELS = { _("Title"), _("Author"), _("Series"), _("Added"), _.pgettext("Sort by", "Read"), _.pgettext("Sort by", "Year") }
+local TIME_SORTS = { recently_added = true, last_read = true, published = true }
 -- Aleph modification, 2026-11-18: with Reading shown, Progress is a sort
 -- too (furthest along first, or the other way).
-local DESC_FIRST = { recently_added = true, last_read = true, progress = true }
+local DESC_FIRST = { recently_added = true, last_read = true, progress = true, published = true }
 local function sortsFor(read_status)
     if read_status ~= "reading" then return SORTS, SORT_LABELS end
     local ids, labels = {}, {}
@@ -376,10 +767,13 @@ local STATUS_LABELS = { _("All"), _("Unread"), _("Reading"), _("Finished"), _("O
 local STATUS_SHORT = { unread = _("Unread"), reading = _("Reading"), read = _("Finished"), on_hold = _("On hold") }
 -- Settings that carry the library's sort and filters from one visit to the next.
 local SAVED = { sort = "library_sort", order = "library_order", read_status = "library_status",
-    collection = "library_collection", genre = "library_genre", format = "library_format",
+    collection = "library_collection", genre = "library_genre", format = "library_format", where = "library_where",
     language = "library_language", pages = "library_pages", released = "library_released" }
 -- The filters besides reading status, in the order the sheet shows them.
-local FILTER_KEYS = { "collection", "genre", "format", "language", "pages", "released" }
+local FILTER_KEYS = { "collection", "genre", "format", "language", "pages", "released", "where" }
+-- 1.3.44: Calibre-Web's books by where they are (aleph_cweb_library.lua CL.WHERE).
+local WHERE_IDS = { "device", "elsewhere", "update" }
+local WHERE_LABELS = { device = _("On this device"), elsewhere = _("Not on this device"), update = _("Update available") }
 
 -- A list of one author, series, search or shelf is its own list: it neither
 -- takes the saved filters nor saves the ones set on it.
@@ -417,6 +811,7 @@ function Browser:sortLabel(params)
     if sort == "series" then return order == "desc" and _("Series, last first") or _("Series order") end
     if sort == "recently_added" then return order == "asc" and _("Added (oldest)") or _("Recently added") end
     if sort == "last_read" or sort == "recently_read" then return order == "asc" and _("Read (oldest)") or _("Last read") end
+    if sort == "published" then return order == "asc" and _("Published (oldest)") or _("Published (newest)") end
     return order == "asc" and _("Least read first") or _("Most read first")
 end
 function Browser:libraryGroupOf(params)
@@ -438,7 +833,8 @@ function Browser:libraryGroupOf(params)
             if days < 7 then return require("aleph_dates").shortWeekday(b.last_open) end
             return require("aleph_dates").shortMonth(b.last_open)
         end, false, false, 52, true
-    elseif sort == "progress" then return function() return "" end, false, false, 0 end
+    elseif sort == "progress" then return function() return "" end, false, false, 0
+    elseif sort == "published" then return function(b) return b.year and tostring(b.year) or "—" end, false, false, 52 end
     return function(b) return ListData.letterOf(b.title) end, true, true
 end
 function Browser:collectionLabel(params)
@@ -446,6 +842,9 @@ function Browser:collectionLabel(params)
 end
 function Browser:libraryEmpty(total_books)
     local p = self.params
+    if self.library_source == "cweb" and total_books == 0 then
+        return { icon = "cloud", title = require("aleph_cweb").label(_("No books in Calibre-Web")), body = require("aleph_cweb").label(_("Books added to Calibre-Web show here.")) }
+    end
     if self.scanning and total_books == 0 then
         return { icon = "book", title = _("Scanning your library…"), body = _("Books appear here as they are found.") }
     end
@@ -461,7 +860,11 @@ end
 function Browser:buildLibrary(m)
     if self.index_kind then return self:buildIndexPage(m) end
     local params = self.params
-    local books = self.local_library:query(params)
+    local cweb = self.library_source == "cweb"
+    local lib = self:library()
+    local online = cweb and require("aleph_cweb").online()
+    if cweb then self:cwebSync(false) end
+    local books = lib and lib:query(params) or {}
     self.results = books
     local view = self.settings.library_view == "list" and "list" or "grid"
     -- One series has its own page (BookOrbit's series page): the stack of its
@@ -469,7 +872,9 @@ function Browser:buildLibrary(m)
     if params.series and not params.search then return self:buildSeriesPage(m, books, view) end
     local groupOf, alpha, rail, gutter, carried = self:libraryGroupOf(params)
     local present = alpha and ListData.bucketsOf(books, groupOf) or nil
-    local per = LV.capacity(m.w, m.h, { rail = rail and alpha, view = view })
+    -- 1.3.951: covers alone in the grid, with titles under covers off.
+    local titles = self.settings.library_titles ~= false
+    local per = LV.capacity(m.w, m.h, { rail = rail and alpha, view = view, titles = titles })
     self.library_per, self.library_present = per, present
     self.page_count = math.max(1, math.ceil(#books / per)); self.page = math.max(1, math.min(self.page, self.page_count))
     local first = (self.page - 1) * per
@@ -486,11 +891,43 @@ function Browser:buildLibrary(m)
     local sheet = self.library_sheet
     local status = params.read_status
     local filtered = (status and status ~= "all") or params.genre or params.format or params.language or params.pages or params.released
+        or (cweb and params.where)
     local title = self.library_title or _("Library")
-    if title == _("Library") and params.collection and not isScoped(params) then title = self.local_library:collectionTitle(params.collection) end
+    if cweb then
+        if title == _("Library") then title = require("aleph_cweb").label(_("Calibre-Web")) end
+    elseif title == _("Library") and params.collection and not isScoped(params) then title = self.local_library:collectionTitle(params.collection) end
+    self.library_title_shown = title
     local sub
     if params.search then sub = T(_("%1 results for “%2”"), #books, params.search)
     else sub = ListData.bookCount(#books) .. " · " .. self:sortLabel(params) end
+    local empty
+    if cweb then
+        local st = require("aleph_cweb_library").state()
+        if self.cweb_bulk then
+            sub = sub .. " · " .. T(self.cweb_bulk.down and _("Downloading %1 of %2…") or _("Updating %1 of %2…"),
+                math.min(self.cweb_bulk.at, self.cweb_bulk.total), self.cweb_bulk.total)
+        elseif st.syncing then sub = sub .. " · " .. ((st.count or 0) > 0 and T(require("aleph_cweb").label(_("Reading Calibre-Web… %1 books")), st.count) or require("aleph_cweb").label(_("Checking Calibre-Web…")))
+        elseif not online then sub = sub .. " · " .. _("Offline")
+        elseif st.partial then sub = sub .. " · " .. _("Not all read: memory was low") end
+        if not lib then
+            sub = require("aleph_cweb").label(_("Calibre-Web"))
+            local CLm = require("aleph_cweb_library")
+            if CLm.loading and CLm.loading() then
+                empty = { icon = "cloud", title = require("aleph_cweb").label(_("Loading Calibre-Web's books…")), body = _("They show here in a moment."),
+                    action = { label = _("This device's books"), action = { kind = "library-source", source = "local" } } }
+            elseif st.syncing then
+                empty = { icon = "cloud", title = require("aleph_cweb").label(_("Reading Calibre-Web…")),
+                    body = st.count > 0 and T(_("%1 books so far. The first time takes a moment; after that the books show at once."), st.count)
+                        or _("The first time takes a moment; after that the books show at once.") }
+            elseif not online then
+                empty = { icon = "wifi-off", title = require("aleph_cweb").label(_("Turn on Wi-Fi to see Calibre-Web")), body = _("Its books show here once they have been read the first time."),
+                    action = { label = _("This device's books"), action = { kind = "library-source", source = "local" } } }
+            else
+                empty = { icon = "cloud-off", title = require("aleph_cweb").label(_("Calibre-Web could not be read")), body = require("aleph_cweb_page").whyText(st.err or "network", st.err_code),
+                    action = { label = _("Try again"), action = { kind = "cweb-refresh" } } }
+            end
+        end
+    end
     local pager = { page = self.page, pages = self.page_count,
         range = alpha and ListData.letterRange(letters) or nil,
         jump = self.page_count > 1 or (alpha and #books > 0) or false }
@@ -503,33 +940,44 @@ function Browser:buildLibrary(m)
         screen_w = m.w, screen_h = m.h, marks = false,
         run = function(a, _i, hold)
             if hold then
+                -- 1.3.951: Calibre-Web's books are selected too, to download.
+                if cweb then self:selectHold(a) return end
                 if self:collectionHold(a) then return end
                 if not self:selectHold(a) then self:boardHoldBook(a) end
             else self:boardRun(a) end
         end,
-        env = { thumb = function(book) self:prepareCover(book); return book.cover_path end },
+        env = { thumb = function(book) self:prepareCover(book); return book.cover_path end,
+            on_device = cweb and function(b) return b.on_device end or nil, offline = cweb and not online or nil },
         header = { title = title, title_data = not sel, sub = sub, select = sel and true or nil,
             clock = datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")) },
         toolbar = { view = view, buttons = {
             { icon = "arrow-up-down", label = self:sortLabel(params), action = { kind = "sort-sheet" }, key = "tb-sort" },
-            { icon = "list-filter", label = (status and STATUS_SHORT[status]) or (params.genre or params.format or params.language
+            { icon = "list-filter", label = (status and STATUS_SHORT[status]) or (cweb and WHERE_LABELS[params.where]) or (params.genre or params.format or params.language
                 or self.local_library.pageBandLabel(params.pages) or self.local_library.decadeLabel(params.released)) or _("All books"),
                 on = filtered and true or false, action = { kind = "sort-sheet" }, key = "tb-show" },
-            { icon = "library", label = self:collectionLabel(params), on = params.collection ~= nil,
+            cweb and { icon = "cloud", label = require("aleph_cweb").label(_("Calibre-Web")), on = true, action = { kind = "sort-sheet" }, key = "tb-collection" }
+                or { icon = "library", label = self:collectionLabel(params), on = params.collection ~= nil,
                 action = { kind = "sort-sheet", pick = "collection" }, key = "tb-collection" },
         } },
         body = function(f)
-            return LV.booksBody({ view = view, entries = entries, rail = rail and alpha, letters = letters, present = present or {},
+            return LV.booksBody({ view = view, entries = entries, rail = rail and alpha, letters = letters, present = present or {}, titles = titles,
+                series_titles = self.settings.library_series_titles == true,
                 groupOf = groupOf, gutter = gutter, first_only = carried, screen_w = m.w, screen_h = m.h,
                 select = sel ~= nil, selected = sel and function(b) return sel.ids[b.id] and true or false end,
                 action = function(b)
                     if sel then return { kind = "select-toggle", book_id = b.id } end
                     return { kind = "detail", book_id = b.id }
                 end,
-                empty = #books == 0 and self:libraryEmpty(#self.local_library.books) or nil }, f)
+                empty = empty or (#books == 0 and self:libraryEmpty(lib and #lib.books or 0)) or nil }, f)
         end,
         pager = pager,
     }
+    -- 1.3.88: a search's results have a button that clears it (the library's
+    -- own "collection" button is not needed in a list of one search).
+    if params.search and not sel then
+        ctx.toolbar.buttons[#ctx.toolbar.buttons] = { icon = "x", label = _("Clear search"), on = true,
+            action = { kind = "clear-search" }, key = "tb-clear-search" }
+    end
     if sel and sel.sheet then
         ctx.sheet = LV.optionsSheet(self:selectSheetModel())
     elseif sheet then
@@ -595,6 +1043,7 @@ function Browser:buildSeriesPage(m, books, view)
         screen_w = m.w, screen_h = m.h, marks = false,
         run = function(a, _i, hold)
             if hold then
+                if self.library_source == "cweb" then self:selectHold(a) return end
                 if self:collectionHold(a) then return end
                 if not self:selectHold(a) then self:boardHoldBook(a) end
             else self:boardRun(a) end
@@ -612,7 +1061,8 @@ end
 -- The sort sheet's model: the sort and filter choices staged in it.
 function Browser:librarySheetModel(sheet)
     local s = sheet.staged
-    local lib = self.local_library
+    local cweb = self.library_source == "cweb"
+    local lib = self:library() or self.local_library
     if sheet.pick == "collection" then
         local options = { { label = _("Whole library"), value = false, on = s.collection == nil } }
         for _i, c in ipairs(lib:collections()) do options[#options + 1] = { label = c.title .. " (" .. c.count .. ")", value = c.name, on = s.collection == c.name } end
@@ -636,6 +1086,13 @@ function Browser:librarySheetModel(sheet)
         for _i, band in ipairs(lib:pageBands()) do options[#options + 1] = { label = band.name .. " (" .. band.count .. ")", value = band.id, on = s.pages == band.id } end
         return { pick = true, title = _("Pages"), options = options, page = sheet.pick_page,
             empty = _("No page counts found. They come from a Calibre page-count column, or from KOReader once a book has been opened.") }
+    elseif sheet.pick == "where" then
+        local n = lib.whereCounts and lib:whereCounts() or {}
+        local options = { { label = _("Any"), value = false, on = s.where == nil } }
+        for _i, id in ipairs(WHERE_IDS) do
+            options[#options + 1] = { label = WHERE_LABELS[id] .. " (" .. (n[id] or 0) .. ")", value = id, on = s.where == id }
+        end
+        return { pick = true, title = _("On this device"), options = options, page = sheet.pick_page }
     elseif sheet.pick == "released" then
         local options = { { label = _("Any year"), value = false, on = s.released == nil } }
         for _i, d in ipairs(lib:decades()) do options[#options + 1] = { label = d.name .. " (" .. d.count .. ")", value = d.decade, on = s.released == d.decade } end
@@ -652,13 +1109,18 @@ function Browser:librarySheetModel(sheet)
     local status_index = 1
     for i, id in ipairs(STATUSES) do if id == (s.read_status or "all") then status_index = i end end
     local rows = {
-        { icon = "library", label = _("Collection"), value = s.collection or _("Whole library"), chevron = true,
-            action = { kind = "sheet-open-pick", pick = "collection" }, key = "collection" },
+        (not cweb) and { icon = "library", label = _("Collection"), value = s.collection or _("Whole library"), chevron = true,
+            action = { kind = "sheet-open-pick", pick = "collection" }, key = "collection" } or nil,
         { icon = "tag", label = _("Genre"), value = s.genre or _("Any"), chevron = true,
             action = { kind = "sheet-open-pick", pick = "genre" }, key = "genre" },
         { icon = "file-text", label = _("Format"), value = s.format or _("Any"), chevron = true,
             action = { kind = "sheet-open-pick", pick = "format" }, key = "format" },
     }
+    do
+        local packed = {}
+        for i = 1, 3 do if rows[i] then packed[#packed + 1] = rows[i] end end
+        rows = packed
+    end
     if self:extraFilters() then
         rows[#rows + 1] = { icon = "globe", label = _("Language"), value = s.language or _("Any"), chevron = true,
             action = { kind = "sheet-open-pick", pick = "language" }, key = "language" }
@@ -667,8 +1129,37 @@ function Browser:librarySheetModel(sheet)
         rows[#rows + 1] = { icon = "calendar", label = _("Released"), value = lib.decadeLabel(s.released) or _("Any"), chevron = true,
             action = { kind = "sheet-open-pick", pick = "released" }, key = "released" }
     end
+    if cweb then
+        local st = require("aleph_cweb_library").state()
+        local value
+        if st.syncing then value = _("Checking…")
+        elseif st.at then
+            local mins = math.floor((os.time() - st.at) / 60)
+            value = mins < 1 and _("Just now") or mins < 60 and T(_("%1 min ago"), mins)
+                or os.date("%Y%m%d", st.at) == os.date("%Y%m%d") and os.date("%H:%M", st.at)
+                or require("aleph_dates").monthDay(st.at)
+        end
+        table.insert(rows, 1, { icon = "tablet", label = _("On this device"), value = WHERE_LABELS[s.where] or _("Any"), chevron = true,
+            action = { kind = "sheet-open-pick", pick = "where" }, key = "where" })
+        if not self.cweb_bulk then
+            rows[#rows + 1] = { icon = "list-checks", label = _("Choose books to download"),
+                action = { kind = "cweb-choose" }, key = "cweb-choose" }
+        end
+        rows[#rows + 1] = { icon = "refresh-cw", label = require("aleph_cweb").label(_("Check Calibre-Web now")), value = value, action = { kind = "cweb-refresh" }, key = "cweb-refresh" }
+        local n = lib.updatable and #lib:updatable() or 0
+        if n > 0 or self.cweb_bulk then
+            -- 1.3.87: while it runs, the row stops it (after the book being downloaded).
+            rows[#rows + 1] = { icon = self.cweb_bulk and "x" or "download", label = self.cweb_bulk
+                    and T(self.cweb_bulk.down and _("Downloading %1 of %2… tap to stop") or _("Updating %1 of %2… tap to stop"),
+                        math.min(self.cweb_bulk.at, self.cweb_bulk.total), self.cweb_bulk.total)
+                    or T(_("Update all (%1)"), n),
+                value = (not self.cweb_bulk) and require("aleph_cweb").label(_("Newer in Calibre-Web")) or nil,
+                action = { kind = self.cweb_bulk and "cweb-update-stop" or "cweb-update-all" }, key = "cweb-update-all" }
+        end
+    end
     return {
         title = _("Sort and filter"),
+        sources = require("aleph_cweb").configured() and { labels = { _("This device"), require("aleph_cweb").label(_("Calibre-Web")) }, selected = cweb and 2 or 1 } or nil,
         sorts = { labels = sort_labels, selected = sort_index },
         names = (s.sort == "author" or by_last) and { labels = { _("First name"), _("Last name") }, selected = by_last and 2 or 1 } or nil,
         order = { labels = order_labels, selected = s.order and 2 or 1 },
@@ -697,8 +1188,23 @@ function Browser:libraryApplySheet()
         if s.read_status == "all" then self.params.read_status = nil end
         self.page = 1
         if not self.library_scoped then self:saveLibraryParams(self.params) end
+        if s.sort == "published" then self:askLibraryDates() end
     end
     self:updateItems()
+end
+-- 1.3.951: sorting by year needs each book's details read. Books on this
+-- device only: Calibre-Web's list already has the dates.
+function Browser:askLibraryDates()
+    if self.library_source == "cweb" or self.settings.extra_filters == true or self.settings.library_dates == true then return end
+    local count = #((self.local_library and self.local_library.books) or {})
+    confirm(_("Read the publication dates?"),
+        T(_("To sort by year, Aleph opens every book once and reads its details. The first time this takes a lot of time, memory and battery, more so with a big library (yours has %1 books): it can take several minutes, and the device may feel slow until it finishes. Keep it plugged in if you can. Until then, books with no year are listed last."),
+            count),
+        _("Read them"), function()
+            self:persistSetting("library_dates", true)
+            if self.scanning then self:cancelScan() end
+            self:startScan()
+        end)
 end
 -- Handles the library page's own controls. True when `a` was one of them.
 function Browser:libraryRun(a)
@@ -706,6 +1212,20 @@ function Browser:libraryRun(a)
     local k = a.kind
     local sheet = self.library_sheet
     if k == "sort-sheet" then self:libraryOpenSheet("sort", a.pick)
+    elseif k == "sheet-source" then self:setLibrarySource(a.index == 2 and "cweb" or "local")
+    elseif k == "library-source" then self:setLibrarySource(a.source)
+    elseif k == "cweb-refresh" then self:cwebSync(true); self:updateItems()
+    elseif k == "clear-search" then self:leaveSearch(false)
+    elseif k == "cweb-update-stop" then
+        if self.cweb_bulk then self.cweb_bulk.stop = true; toast(_("Stopping after this book…")) end
+        self.library_sheet = nil; self:updateItems()
+    elseif k == "cweb-choose" then
+        if sheet then self:libraryApplySheet() end
+        self.select = { ids = {}, count = 0 }
+        self:updateItems()
+    elseif k == "cweb-update-all" then
+        if sheet then self:libraryApplySheet() end
+        self:cwebUpdateAll()
     elseif k == "jump-sheet" then self:libraryOpenSheet("jump")
     elseif k == "close-sheet" or k == "sheet-done" then
         if sheet then self:libraryApplySheet() end
@@ -792,13 +1312,20 @@ function Browser:loadReadBooks()
     for _i, b in ipairs(self.local_library.books or {}) do if b.readStatus == "read" then ids[b.id] = true end end
     self:loadBooks({ read_status = "read", sort = "last_read", ids = ids }, _("Read"))
 end
-function Browser:loadBooks(params, title, from_index)
+function Browser:loadBooks(params, title, from_index, source)
     params = params or {}
     self.select = nil
     -- Opened from the Authors or Series list: Back returns to it.
     self.return_to_index = from_index and self.index_kind or nil
     self.index_kind = nil
     self.library_scoped = isScoped(params) and true or false
+    -- Which books (1.3.17): the source asked for (Calibre-Web's page, a
+    -- search in Calibre-Web's list), a list of one author, genre… of the
+    -- device's, the whole library as it was left.
+    local cw_ok = require("aleph_cweb").configured()
+    if source then self.library_source = (source == "cweb" and cw_ok) and "cweb" or "local"
+    elseif self.library_scoped then self.library_source = "local"
+    else self.library_source = (self.settings.library_source == "cweb" and cw_ok) and "cweb" or "local" end
     -- The plain library comes back as it was left; a list of one author,
     -- series, genre or search starts clean.
     if not self.library_scoped then
@@ -822,7 +1349,7 @@ end
 -- Opens a book's page. `list` ({label, books}) is what the pager walks through;
 -- it defaults to the library list the book was opened from.
 function Browser:loadBookDetail(id, list)
-    local b = self.by_id[id]
+    local b = self:bookById(id)
     if not b and type(id) == "string" and id:match("^finished%-log:") then return self:showRemovedBook(id) end
     if not b then return end
     if self.mode ~= "detail" then self.detail_from = self.mode end
@@ -855,6 +1382,7 @@ function Browser:confirmDelete(b, with_data)
             if not ok then
                 if why == "open" then return self:message(_("This book is open in the reader. Close it first, then delete it here.")) end
                 if why == "missing" then return self:message(_("This book is no longer on this device.")) end
+                if why == "backup" then return self:message(_("A copy of its highlights and notes could not be saved, so nothing was deleted.")) end
                 return self:message(T(_("Could not delete the book.\n%1"), why))
             end
             try(function() require("aleph_toast").show(T(_("Deleted “%1”."), b.title), { icon = "trash" }) end)
@@ -903,7 +1431,7 @@ function Browser:detailGo(delta)
     for i, x in ipairs(list.books) do
         if x.id == self.detail_book.id then
             local target = list.books[i + delta]
-            local b = target and self.by_id[target.id]
+            local b = target and self:bookById(target.id)
             if b then self:dropCoverWork(); self.detail_sheet = nil; self.detail_book = b; self:updateItems() end
             return
         end
@@ -913,8 +1441,10 @@ end
 -- Holding a book in the library starts a selection; tapping others adds or
 -- removes them. The "…" in the header opens a menu to set the reading status
 -- of all of them, add them to a collection, or select everything listed.
-local STATUS_ROWS = { { "unread", _("Unread"), "bookmark" }, { "reading", _("Reading"), "book-open" }, { "read", _("Finished"), "book-check" }, { "on_hold", _("On hold"), "circle-pause" } }
-local STATUS_NAMES = { unread = _("Unread"), reading = _("Reading"), read = _("Finished"), on_hold = _("On hold") }
+local STATUS_ROWS = { { "unread", _("Unread"), "bookmark" }, { "reading", _("Reading"), "book-open" }, { "read", _("Finished"), "book-check" }, { "on_hold", _("On hold"), "circle-pause" },
+    { "rereading", _("Rereading"), "repeat" }, { "skimmed", _("Skimmed"), "fast-forward" } }
+local STATUS_NAMES = { unread = _("Unread"), reading = _("Reading"), read = _("Finished"), on_hold = _("On hold"),
+    rereading = _("Rereading"), skimmed = _("Skimmed") }
 function Browser:selectedBooks()
     local out = {}
     if not self.select then return out end
@@ -1024,10 +1554,18 @@ function Browser:selectSheetModel()
     local sheet = sel.sheet
     local lib = self.local_library
     local books = self:selectedBooks()
+    -- 1.3.951: Calibre-Web's books: what can be done with them is download.
+    if self.library_source == "cweb" then
+        local n = #self:cwebToDownload()
+        local all = { label = T(_("Select all (%1)"), #(self.results or {})), icon = "list-checks", chevron = true, action = { kind = "sel-all" } }
+        local rows = n > 0 and { { label = T(_("Download (%1)"), n), icon = "download", chevron = true, action = { kind = "sel-download" } }, all } or { all }
+        return { title = T(_("%1 selected"), sel.count),
+            sub = sel.count == 0 and _("Tap books to add them") or (n == 0 and _("Already on this device")) or nil, rows = rows }
+    end
     if sheet.kind == "status" then
         local shared
         for i, b in ipairs(books) do
-            if i == 1 then shared = b.readStatus elseif shared ~= b.readStatus then shared = nil end
+            if i == 1 then shared = b.mark or b.readStatus elseif shared ~= (b.mark or b.readStatus) then shared = nil end
         end
         local rows = {}
         for _i, r in ipairs(STATUS_ROWS) do
@@ -1075,6 +1613,9 @@ function Browser:selectRun(a)
     elseif sel.sheet and k == "noop" then return true
     elseif sel.sheet and k == "sheet-page" then
         sel.sheet.page = math.max(1, (sel.sheet.page or 1) + a.delta); self:updateItems()
+    elseif k == "sel-download" then
+        sel.sheet = nil; self:updateItems()
+        self:cwebDownloadSelected()
     elseif k == "sel-status" then sel.sheet = { kind = "status" }; self:updateItems()
     elseif k == "sel-collections" then sel.sheet = { kind = "collections", page = 1 }; self:updateItems()
     elseif k == "sel-all" then
@@ -1089,7 +1630,7 @@ function Browser:selectRun(a)
             if ok then done = done + 1 else failed = failed + 1 end
         end
         self.select = nil
-        self:refreshData()
+        self:refreshData("status set on several books")
         if failed > 0 then
             self:message(T(_("Could not save the status for %1."), booksText(failed)))
         else
@@ -1124,7 +1665,7 @@ end
 -- Sets the rating (tapping the current one clears it) and the reading status.
 -- Both are written to KOReader's own sidecar for the book.
 function Browser:afterBookChange()
-    self:refreshData()
+    self:refreshData("a book's status or rating changed")
 end
 function Browser:rateBook(b, rating)
     local new = rating
@@ -1142,10 +1683,12 @@ end
 -- collections the book can be put in. Drawn by LV.optionsSheet.
 function Browser:detailSheetModel()
     local sheet, b, lib = self.detail_sheet, self.detail_book, self.local_library
+    -- A Calibre-Web book on the device: its copy here.
+    if b and b.cw then b = (self:bookById(b.id) or b).local_book or b end
     if sheet.kind == "status" then
         local rows = {}
         for _i, s in ipairs(STATUS_ROWS) do
-            local on = b.readStatus == s[1]
+            local on = (b.mark or b.readStatus) == s[1]
             rows[#rows + 1] = { label = s[2], icon = s[3], radio = on, bold = on, action = { kind = "set-status", status = s[1] } }
         end
         return { title = _("Reading status"), sub = b.title, rows = rows }
@@ -1189,6 +1732,43 @@ function Browser:detailRun(a)
     local b = self.detail_book
     local lib = self.local_library
     local function close() self.detail_sheet = nil end
+    -- 1.3.950: Similar books / More by <author>, as tabs on the book's page.
+    if k == "shelf-tab" then
+        self.detail_shelf = { id = a.book_id, kind = a.value }
+        self:updateItems()
+        return true
+    end
+    if b and b.cw then
+        local fresh = self:bookById(b.id) or b
+        if k == "cweb-open" then
+            local here = fresh.local_book or (fresh.path and { path = fresh.path })
+            if here then self:openBook(here) end
+            return true
+        elseif k == "cweb-download" then self:cwebDownload(fresh, "download"); return true
+        elseif k == "cweb-update" then
+            require("aleph_confirm").show{
+                title = _("Update this book?"),
+                text = require("aleph_cweb").label(_("The file on this device is replaced with Calibre-Web's. Your reading position, highlights and notes stay, though a highlight can move if the text changed.")),
+                ok_label = _("Update"),
+                on_ok = function() if not self.closed then self:cwebDownload(self:bookById(b.id) or fresh, "update") end end,
+            }
+            return true
+        elseif k == "cweb-format" then
+            local entries = {}
+            for _i, f in ipairs(fresh.cw.files or {}) do
+                local size = require("aleph_detail").sizeText(f.size)
+                entries[#entries + 1] = { f.ext:upper() .. (size and ("  ·  " .. size) or ""), function()
+                    self.cweb_ext = self.cweb_ext or {}
+                    self.cweb_ext[fresh.id] = f.ext
+                    if not self.closed then self:updateItems() end
+                end }
+            end
+            self:choices(_("Format"), entries)
+            return true
+        end
+        -- The rest (status, the "…" menu) is about its copy on the device.
+        b = fresh.local_book or b
+    end
     if k == "status-menu" then self.detail_sheet = { kind = "status" }; self:updateItems()
     elseif k == "detail-menu" then self.detail_sheet = { kind = "menu" }; self:updateItems()
     elseif k == "close-sheet" then
@@ -1271,7 +1851,7 @@ end
 function Browser:showGenresSheet(b)
     local ok, err = pcall(function()
         require("aleph_text_pages").tags(b, function(g)
-            if not self.closed then self:loadBooks({ genre = g, sort = "title" }, g) end
+            if not self.closed then self:loadBooks({ genre = g, sort = "title" }, g, nil, b.cw and "cweb" or nil) end
         end)
     end)
     if not ok then require("logger").warn("Aleph: genres sheet failed:", err); self:loadSection("genres") end
@@ -1286,7 +1866,18 @@ function Browser:showHighlightOfTheDay(hl)
     if not ok then require("logger").warn("Aleph: highlight drawer failed:", err); self:loadBookDetail(hl.bookId) end
 end
 function Browser:openBook(b)
-    if not require("libs/libkoreader-lfs").attributes(b.path, "mode") then
+    -- 1.3.50: a book the other e-reader is reading, not on this one: its
+    -- Calibre-Web page (to download it), else a word.
+    if b.remote_only then
+        if type(b.id) == "string" and b.id:sub(1, 3) == "cw:" and self:bookById(b.id) then return self:loadBookDetail(b.id) end
+        return self:message(T(_("%1 is being read on %2. It is not on this e-reader."), b.title or "?", b.elsewhere or _("Another device")))
+    end
+    if b.cw then
+        if b.local_book then b = b.local_book
+        elseif b.path then b = { path = b.path }
+        else return self:loadBookDetail(b.id) end
+    end
+    if not b.path or not require("libs/libkoreader-lfs").attributes(b.path, "mode") then
         return self:message(_("This book is no longer on this device. Refresh the library."))
     end
     self:onClose()
@@ -1296,7 +1887,13 @@ end
 function Browser:message(text)
     UIManager:show(require("ui/widget/infomessage"):new{ text = text })
 end
-function Browser:choices(title, entries)
+function Browser:choices(title, entries, current)
+    -- 1.3.965: a short list in the board's style; a long one (genres) in KOReader's menu.
+    if #entries <= 8 then
+        -- (1.3.969: only when it fits the screen; else the menu below, which scrolls)
+        local ok, shown = pcall(function() return require("aleph_choice").show{ title = title, entries = entries, current = current } end)
+        if ok and shown then return end
+    end
     local Menu = require("ui/widget/menu")
     local menu
     local items = {}
@@ -1322,9 +1919,27 @@ function Browser:input(title, value, callback, ok_label, hint, input_type)
     } } }
     UIManager:show(dialog); dialog:onShowKeyboard()
 end
+-- 1.3.88: out of a search's results. back: to where the search was started (the
+-- Home page, or the library as it was left); not back (Clear search): always the
+-- whole library of the same source.
+function Browser:leaveSearch(back)
+    local from = self.search_from
+    self.search_from = nil
+    if back and from and from.mode ~= "library" then
+        self.mode = "home"; self.index_kind = nil; self.return_to_index = nil; self.library_scoped = false
+        self:updateItems()
+    else
+        self:loadBooks({}, nil, nil, (from and from.source) or self.library_source)
+    end
+end
 function Browser:promptSearch()
+    -- In Calibre-Web's list, a search of Calibre-Web's books.
+    local source = self.mode == "library" and self.library_source or nil
+    if not (self.mode == "library" and self.params and self.params.search) then
+        self.search_from = { mode = self.mode, source = self.mode == "library" and self.library_source or nil }
+    end
     self:input(_("Search title, author or series"), self.params.search, function(q)
-        self:loadBooks({ search = q }, _("Search"))
+        self:loadBooks({ search = q }, _("Search"), nil, source)
     end, _("Search"), _("Title, author or series"))
 end
 -- Lists the genres (Calibre tags) found in the library; `apply` gets the
@@ -1538,7 +2153,8 @@ function Browser:menuRun(page, a)
         elseif link == "read" then self:loadReadBooks()
         elseif link == "collections" then self:loadBooks({}); self:libraryOpenSheet("sort", "collection")
         elseif link == "history" then self:loadHistory()
-        elseif link == "authors" or link == "series" or link == "genres" then self:loadSection(link) end
+        elseif link == "authors" or link == "series" or link == "genres" then self:loadSection(link)
+        elseif link == "cweb" then self:loadBooks({}, nil, nil, "cweb") end
     elseif k == "customize" then
         page:close(); self.mode = "home"; self:updateItems(); self:boardEnterEdit()
     elseif k == "home" then
@@ -1585,18 +2201,44 @@ function Browser:showAbout()
         end } }, { { text = _("Close"), callback = function() UIManager:close(dialog) end } } } }
     UIManager:show(dialog)
 end
-function Browser:refreshData()
+function Browser:refreshData(why)
+    -- 1.3.70: said in crash.log, to tell what made Home rebuild (a sync
+    -- rebuilt it two to five times).
+    if why then require("logger").info("Aleph: Home data made again:", why) end
     Data.invalidateLocal()
     Data.invalidateHabits()
     Data.invalidateUnopened()
     self.current_context.dashboard = self.local_library:dashboard()
     self:updateItems()
 end
-function Browser:boardPickShelfSource() self:message(_("Choose one of the local shelf widgets in Add widget → Library.")) end
+-- 1.3.951: Shelf from your library: what it shows is chosen as it is added.
+function Browser:boardPickShelfSource(entry)
+    local lib = self.local_library
+    local function add(source, value, title)
+        self:boardEditRun({ kind = "sheet-add", entry = entry,
+            props = { source = source, params = { [source] = value }, title = title } })
+    end
+    local function pick(source, heading, list)
+        if #list == 0 then self:message(_("Nothing here yet.")); return end
+        local entries = {}
+        for _i, x in ipairs(list) do
+            local value, title = x.name, x.title or x.name
+            entries[#entries + 1] = { x.count and (title .. " (" .. x.count .. ")") or title, function() add(source, value, title) end }
+        end
+        self:choices(heading, entries)
+    end
+    self:choices(_("Shelf from your library"), {
+        { _("Collection"), function() pick("collection", _("Collection"), lib:collections()) end },
+        { _("Genre"), function() pick("genre", _("Genre"), lib:genres()) end },
+        { _("Series"), function() pick("series", _("Series"), lib:groups("series")) end },
+        { _("Author"), function() pick("author", _("Author"), lib:groups("authors")) end },
+    })
+end
 function Browser:startScan()
     if self.scanning or self.closed then return end
     self.scanning = true
     local co = self.local_library:scanCoroutine()
+    local shown = self.local_library.partial_saves
     self.scan_task = function()
         if self.closed or not self.scanning then return end
         local ok, value = coroutine.resume(co)
@@ -1606,12 +2248,19 @@ function Browser:startScan()
         if coroutine.status(co) == "dead" then
             self.scanning = false
             -- An unchanged library keeps the board as it is: no rebuild, no redraw.
-            if self.local_library.last_scan_changed ~= false or #self.local_library.errors > 0 then self:refreshData() end
+            if self.local_library.last_scan_changed ~= false or #self.local_library.errors > 0 then self:refreshData("library scan changed something") end
             if #self.local_library.errors > 0 then self:message(T(_("Indexed %1 books. %2 files could not be read."),
                 #self.local_library.books, #self.local_library.errors) .. "\n" .. self.local_library.errors[1]) end
             if #self.local_library.books == 0 and #self.settings.library_roots == 0 then self:showSettings("library") end
             self:syncCalibreCollections(true)
-        else UIManager:scheduleIn(0.01, self.scan_task) end
+        else
+            -- 1.3.955: books found so far, shown while the scan goes on.
+            if self.local_library.partial_saves ~= shown then
+                shown = self.local_library.partial_saves
+                self:refreshData("library scan so far")
+            end
+            UIManager:scheduleIn(0.01, self.scan_task)
+        end
     end
     UIManager:nextTick(self.scan_task)
 end
@@ -1636,6 +2285,12 @@ function Browser:syncCalibreCollections(force)
     end)
 end
 function Browser:cancelScan()
+    -- 1.3.955: what a stopped scan has read is not read again.
+    local lib = self.local_library
+    if self.scanning and lib and lib.keepScan then
+        pcall(lib.keepScan)
+        lib.keepScan = nil
+    end
     self.scanning = false
     if self.scan_task then UIManager:unschedule(self.scan_task) end
 end
@@ -1749,6 +2404,8 @@ function Browser:openBookPage(path)
     return false
 end
 function Browser:onBack()
+    -- Picking a book (Olympus): Back from the list gives it up.
+    if self.pick and self.mode == "library" and not self.library_sheet and not self.select then return self:onClose() end
     if self.mode == "detail" and self.close_on_back and not self.detail_sheet then return self:onClose() end
     if self.board_edit then self:boardExitEdit()
     elseif self.mode == "detail" and self.detail_sheet then self:detailRun({ kind = "close-sheet" })
@@ -1762,14 +2419,25 @@ function Browser:onBack()
     elseif self.mode == "detail" then self.mode = self.detail_from or "library"; self:updateItems()
     elseif self.mode == "library" and self.return_to_index and not self.index_kind then
         local kind = self.return_to_index; self.return_to_index = nil; self:loadIndex(kind)
+    elseif self.mode == "library" and self.params and self.params.search then
+        -- 1.3.85/88: Back from a search goes to where the search was started:
+        -- the whole library (same source, Calibre-Web's or the device's) as it was
+        -- left, or the Home page.
+        self:leaveSearch(true)
     elseif self.mode ~= "home" then self.mode = "home"; self.index_kind = nil; self.return_to_index = nil; self:updateItems()
     else self:onClose() end
     return true
 end
 function Browser:onClose()
     if self.closed then return true end
+    -- Closed without a book chosen (Back): the caller is told (Olympus puts
+    -- its own screens back).
+    local gave_up = self.pick
+    self.pick = nil
+    if gave_up and gave_up.on_cancel then UIManager:nextTick(function() try(gave_up.on_cancel) end) end
     if self.board_edit then self:boardExitEdit() end
     self:cancelScan(); self.closed = true
+    if self._rebuild_task then UIManager:unschedule(self._rebuild_task); self._rebuild_task = nil end
     if self.light_sheet then self.light_sheet:close() end
     if self.cover_task then UIManager:unschedule(self.cover_task) end
     if self.clock_task then UIManager:unschedule(self.clock_task) end
@@ -1813,14 +2481,43 @@ BOARD_ACTIONS["detail"] = function(self, a) self:loadBookDetail(a.book_id, a.lis
 BOARD_ACTIONS["detail-go"] = function(self, a) self:detailGo(a.delta) end
 BOARD_ACTIONS["rate"] = function(self, a) self:rateBook(a.book, a.rating) end
 BOARD_ACTIONS["book-actions"] = function(self, a) self:loadBookDetail(a.book.id) end
-BOARD_ACTIONS["books"] = function(self, a) self:loadBooks(a.params, a.title) end
+BOARD_ACTIONS["books"] = function(self, a) self:loadBooks(a.params, a.title, nil, a.source) end
 BOARD_ACTIONS["folders"] = function(self) self:showSettings("library") end
 BOARD_ACTIONS["goal-settings"] = function(self) self:showSettings("profile") end
 BOARD_ACTIONS["bingo"] = function() require("aleph_bingo_page").open() end
-BOARD_ACTIONS["shuffle"] = function(self) self:refreshData() end
+BOARD_ACTIONS["shuffle"] = function(self)
+    pcall(self.local_library.reshuffleDiscover, self.local_library)
+    self:refreshData("shuffle")
+end
+BOARD_ACTIONS["sync-status"] = function() try(function() require("aleph_sync_status").show() end) end
+BOARD_ACTIONS["sync-now"] = function(self)
+    local Cloud = require("aleph_cloud_sync")
+    Cloud.syncAll(self.plugin.ui, function(ok, n)
+        if self.closed then return end
+        if ok and n > 0 then self:startScan() elseif self.mode == "home" then self:updateItems() end
+    end)
+end
 BOARD_ACTIONS["silverfish"] = function() return require("aleph_integrations").openSilverfish() end
 -- Aleph modification, 2026-11-16: the weather's settings.
 BOARD_ACTIONS["weather"] = function(self) return require("aleph_weather").openMenu(self) end
+-- Aleph modification, 2026-11-20: the Games widget (aleph_games.lua).
+BOARD_ACTIONS["game"] = function(self, a) require("aleph_games").launch(a.name) end
+-- Aleph modification, 2026-11-21: Calibre-Web (in the Library since
+-- 1.3.17), or its settings while no server is set.
+BOARD_ACTIONS["cweb"] = function(self)
+    if require("aleph_cweb").configured() then self:loadBooks({}, nil, nil, "cweb")
+    else self:showSettings("library") end
+end
+BOARD_ACTIONS["olympus"] = function(self)
+    local Plugins = require("aleph_plugins")
+    if not Plugins.dispatch(self.ui or require("aleph_games").ui(), "olympus_open") then
+        require("aleph_games").launch("olympus")
+    end
+end
+
+BOARD_ACTIONS["games-settings"] = function(self)
+    require("aleph_games_page").open(function() if not self.closed then self:updateItems() end end)
+end
 BOARD_ACTIONS["insights"] = function(self, a) return require("aleph_integrations").openInsights(self.plugin.ui, a.view) end
 BOARD_ACTIONS["night"] = function(self) UIManager:broadcastEvent(Event:new("ToggleNightMode")); self:updateItems() end
 BOARD_ACTIONS["rotate"] = function() UIManager:broadcastEvent(Event:new("IterateRotation")) end
@@ -1849,6 +2546,11 @@ BOARD_ACTIONS["shelf"] = function(self, a)
     elseif source == "want-to-read" then params = { read_status = "unread" }
     elseif source == "finished" then params = { read_status = "read" }
     elseif source == "recently-added" then params = { sort = "recently_added" } end
+    -- 1.3.951: a chosen collection, genre, series or author: its whole list.
+    if a.props and type(a.props.params) == "table" then
+        for k, v in pairs(a.props.params) do params[k] = v end
+        params.sort = source == "series" and "series" or "title"
+    end
     local shelf = self.current_context.dashboard.boardShelves[source]
     if shelf then
         params.ids = {}
@@ -1862,7 +2564,14 @@ end
 BOARD_ACTIONS["refresh"] = function(self)
     local Integrations = require("aleph_integrations")
     local Chain = require("aleph_sync_chain")
-    if Chain.available(self.plugin.ui) then
+    local Cloud = require("aleph_cloud_sync")
+    if Cloud.enabled() then
+        -- Aleph's own Dropbox sync (aleph_cloud_sync.lua); the library is
+        -- read again after, for what the other e-reader sent.
+        Cloud.syncAll(self.plugin.ui, function(ok, n)
+            if ok and n > 0 and not self.closed then self:startScan() end
+        end)
+    elseif Chain.available(self.plugin.ui) then
         -- KOSyncthing+ and Syncery: the whole chain, both e-readers
         -- (aleph_sync_chain.lua); the library is read again after.
         Chain.run(self.plugin.ui, { on_done = function(ok)
@@ -1889,6 +2598,7 @@ end
 
 BOARD_ACTIONS["about"] = function(self, a)
     local b = a.book or self.detail_book
+    if b and b.cw then pcall(function() require("aleph_cweb_library").fillDescription(b) end) end
     if b then self:showAboutBook(self.by_id[b.id] or b) end
 end
 
@@ -1911,9 +2621,46 @@ end
 
 Browser.BOARD_ACTIONS = BOARD_ACTIONS
 
+-- Aleph modification, 2026-11-29: the library as a book picker (Olympus's
+-- incubator asks for a book through Board:pickBook, main.lua). A tap on a
+-- book hands it to on_pick instead of opening its page.
+function Browser:startPick(opts)
+    opts = opts or {}
+    self.pick = { on_pick = opts.on_pick, on_cancel = opts.on_cancel }
+    local ids, n = {}, 0
+    for _i, b in ipairs(self.local_library.books or {}) do
+        if b.readStatus == "reading" and b.path then ids[b.id] = true; n = n + 1 end
+    end
+    -- The books being read, last read first; none: the whole library.
+    if n > 0 then
+        self:loadBooks({ read_status = "reading", sort = "last_read", ids = ids }, opts.title or _("Choose a book"), nil, "local")
+    else
+        self:loadBooks({}, opts.title or _("Choose a book"), nil, "local")
+    end
+end
+function Browser:pickRun(a)
+    local k = a.kind
+    local b
+    if k == "detail" then b = self:bookById(a.book_id)
+    elseif k == "book" or k == "open" then b = a.book
+    else return false end
+    if not b then return true end
+    if b.cw then b = b.local_book or (b.path and { path = b.path }) or nil end
+    if not b or not b.path or not require("libs/libkoreader-lfs").attributes(b.path, "mode") then
+        self:message(_("This book is no longer on this device. Refresh the library."))
+        return true
+    end
+    local pick, path = self.pick, b.path
+    self.pick = nil
+    self:onClose()
+    UIManager:nextTick(function() try(function() pick.on_pick(path) end) end)
+    return true
+end
+
 function Browser:boardRun(a)
     if not a then return end
     local k = a.kind
+    if self.pick and self.mode == "library" and self:pickRun(a) then return end
     if self:detailRun(a) then return end
     if self:indexRun(a) then return end
     if self:selectRun(a) then return end

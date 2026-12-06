@@ -28,6 +28,8 @@ local Cell = InputContainer:extend{
     -- swatch: a color (Blitbuffer) drawn as a circle instead of an icon or text.
     -- sample: a function(w, h, active) returning a widget drawn in the cell.
     active = false, swatch = nil, sample = nil, radius = nil,
+    -- stacked (1.3.79): the icon over a small label, as in the highlight menu.
+    stacked = false,
 }
 
 function Cell:init()
@@ -72,6 +74,14 @@ function Cell:build(enabled, label)
         end
     end
     local content = #items > 1 and BoardUI.hstack({ gap = px(8) }, items) or items[1]
+    if self.stacked and self.icon_name and label and not self.swatch and not self.sample then
+        local room = self.w - px(8)
+        local size = BoardUI.fitSize(label, { s = self.label_size, b = true }, room, 9)
+        content = BoardUI.vstack({ w = self.w - px(4), align = "center" }, {
+            BoardUI.icon(self.icon_name, px(self.icon_size), { col = ink, sw = 2.25 }), BoardUI.space(nil, px(4)),
+            BoardUI.text(label, { s = size, b = true, col = on and INK.white or (enabled and INK.black or INK.gb), w = self.w - px(6), align = "center", data = true }),
+        })
+    end
     local inner = BoardUI.hstack({ w = self.w, h = self.h }, { BoardUI.flex(0), content, BoardUI.flex(0) })
     if self.bare then return inner end
     local border = math.max(1, px(1.25))

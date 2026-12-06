@@ -541,6 +541,15 @@ local function statusCell(book, sw)
 end
 ListView.statusCell = statusCell
 
+-- 1.3.85: with the setting "Series in the library" on, a book of a series is
+-- shown as "3. Series name" instead of its title; the text is cut at the end
+-- (with "…") when too long, so the number always shows.
+function ListView.seriesTitle(b)
+    if not (b and b.seriesName and b.seriesName ~= "") then return nil end
+    if b.seriesIndex then return tostring(b.seriesIndex) .. ". " .. b.seriesName end
+    return b.seriesName
+end
+
 function ListView.bookRow(w, hh, b, o)
     o = o or {}
     local ch = math.min(px(54), hh - px(14))
@@ -551,10 +560,14 @@ function ListView.bookRow(w, hh, b, o)
     local tw = w - VW() - px(12) - sel_w - sw - px(10) - mark_w
     local series = b.seriesName and (b.seriesIndex and (b.seriesName .. " #" .. tostring(b.seriesIndex)) or b.seriesName) or nil
     local second
+    local shown_title = b.title or ""
+    local st = o.series_titles and ListView.seriesTitle(b) or nil
+    if st then shown_title = st; series = nil end
     if o.context == "series" then second = nil
     elseif o.context == "author" then second = series
     else
         local parts = {}
+        if st and b.title and b.title ~= "" then table.insert(parts, b.title) end
         if b.authors and b.authors[1] then table.insert(parts, b.authors[1]) end
         if series then table.insert(parts, series) end
         second = #parts > 0 and table.concat(parts, " · ") or nil
@@ -564,7 +577,7 @@ function ListView.bookRow(w, hh, b, o)
     if sel then table.insert(items, sel); table.insert(items, space(px(12), 1)) end
     table.insert(items, pictureCol(hh, cover(b, math.floor(ch * 2 / 3 + 0.5), ch)))
     table.insert(items, space(px(12), 1))
-    table.insert(items, textCol(tw, b.title or "", second))
+    table.insert(items, textCol(tw, shown_title, second))
     table.insert(items, space(px(10), 1))
     table.insert(items, statusCell(b, sw))
     table.insert(items, space(px(10), 1))
@@ -722,6 +735,7 @@ end
 function ListView.bookCell(g, b, o)
     o = o or {}
     local cv = markedCover(b, g.cover_w, g.cover_h, { select = o.select, selected = o.selected })
+    if g.no_titles then return hstack({ w = g.cw }, { flex(0), cv, flex(0) }) end
     local minutes = env and env.minutes_left and env.minutes_left(b)
     local meta = o.meta and o.meta(b) or ListData.bookMeta(b, { minutes_left = minutes, now = env and env.now, author = o.author })
     local on_device = env and env.on_device and env.on_device(b)
@@ -1138,7 +1152,8 @@ function ListView.geometry(screen_w, screen_h, o)
     local f = ListView.frame(screen_w, screen_h, { toolbar = true })
     if o.view == "grid" then
         local gw = f.w - (o.rail and ListView.RAIL_W() or 0)
-        local g = ListView.gridGeom(gw, f.content_h - px(6), { cols = ListView.gridCols(gw) })
+        local g = ListView.gridGeom(gw, f.content_h - px(6), { cols = ListView.gridCols(gw), cap = o.titles == false and 0 or nil })
+        g.no_titles = o.titles == false
         return { f = f, g = g, gw = gw, per = g.per }
     end
     local total = f.w - (o.rail and ListView.RAIL_W() or 0)
@@ -1159,9 +1174,9 @@ function ListView.booksBody(m, f)
         return ListView.empty(f.w, f.content_h, m.empty)
     end
     if m.view == "grid" then
-        local geo = ListView.geometry(m.screen_w, m.screen_h, { rail = m.rail, view = "grid" })
+        local geo = ListView.geometry(m.screen_w, m.screen_h, { rail = m.rail, view = "grid", titles = m.titles })
         local g = geo.g
-        local grid = ListView.cellsGrid(geo.gw, g, m.entries, function(b) return ListView.bookCell(g, b, { select = m.select, selected = m.selected and m.selected(b) }) end, m.action)
+        local grid = ListView.cellsGrid(geo.gw, g, m.entries, function(b) return ListView.bookCell(g, b, { select = m.select, selected = m.selected and m.selected(b), title = m.series_titles and ListView.seriesTitle or nil }) end, m.action)
         local body = vstack({ w = geo.gw }, { space(nil, px(6)), grid })
         if m.rail then return ListView.withRail(f.w, f.content_h, body, m.letters, m.present) end
         return body
@@ -1170,7 +1185,7 @@ function ListView.booksBody(m, f)
     return ListView.indexList(f.w, f.content_h, {
         entries = m.entries, rows_per_col = geo.n, row_h = geo.rh, cols = geo.cols, gutter = m.gutter or 34,
         rail = m.rail, groupOf = m.groupOf,
-        row = function(w, hh, b) return ListView.bookRow(w, hh, b, { select = m.select, selected = m.selected and m.selected(b) }) end,
+        row = function(w, hh, b) return ListView.bookRow(w, hh, b, { select = m.select, selected = m.selected and m.selected(b), series_titles = m.series_titles }) end,
         action = m.action, present = m.present, letters = m.letters, first_only = m.first_only,
     })
 end
@@ -1185,9 +1200,18 @@ function ListView.sortSheet(sheet)
         return ListView.sheet(screen_w, screen_h, { kind = "top", pop_w = 460, top = px(112), build = function(inner)
             local items = {
                 ListView.sheetHead(inner, sheet.title, region(ListView.pill(_("Done"), { h = 36, s = 14, pad_x = 16 }), { kind = "sheet-done" }, "sheet-head", "done")),
+            }
+            -- Aleph modification, 2026-11-21 (1.3.17): which books, once
+            -- Calibre-Web is set up: this device's or Calibre-Web's.
+            if sheet.sources then
+                table.insert(items, ListView.sheetLabel(inner, _("Library")))
+                table.insert(items, ListView.segmented(inner, sheet.sources.labels, sheet.sources.selected,
+                    function(i) return { kind = "sheet-source", index = i } end, { h = 40, s = 13, row = "sheet-source", key = "source" }))
+            end
+            for _i, it in ipairs({
                 ListView.sheetLabel(inner, _("Sort by")),
                 ListView.segmented(inner, sheet.sorts.labels, sheet.sorts.selected, function(i) return { kind = "sheet-sort", index = i } end, { h = 40, s = #sheet.sorts.labels > 5 and 12 or 13, row = "sheet-sort", key = "sort" }),
-            }
+            }) do table.insert(items, it) end
             if sheet.names then
                 -- Author: by first or by last name.
                 table.insert(items,
@@ -1210,6 +1234,10 @@ function ListView.sortSheet(sheet)
                 -- Six filters: rows a little lower, so the sheet still fits.
                 -- (Lower again with the First name / Last name row above.)
                 local rh = #sheet.rows > 4 and (sheet.names and 40 or 44) or 50
+                -- The Library switch above takes room too.
+                if sheet.sources then rh = rh - (#sheet.rows > 4 and 4 or 6) end
+                -- 1.3.44: Calibre-Web's On this device and Update all rows too.
+                if #sheet.rows > 6 then rh = math.min(rh, 36) end
                 for i, r in ipairs(sheet.rows) do
                     table.insert(rows,
                         ListView.groupRow(rw,

@@ -105,20 +105,24 @@ end
 -- A group too tall for `room`, as groups of fewer rows that each fit, the
 -- first under the section's title when it had one. Rows taller than room
 -- on their own stay alone (nothing smaller can be made of them).
-function MenuUI.splitGroup(item, room)
+-- first_room (1.3.29): the first part (with the title) is made to fit this
+-- instead, the space left on a page, and the rest fit `room` each.
+function MenuUI.splitGroup(item, room, first_room)
     local sec = item._section
     local grp = sec and sec.body and sec.body._group or item._group
     if not grp then return { item } end
     local rows = {}
     for _i, r in ipairs(grp.rows) do if r then rows[#rows + 1] = r end end
     local out, chunk = {}, {}
+    local first = true
     local function head() return sec and #out == 0 end
+    local function limit() return (first and first_room) or room end
     local function room_now()
         if head() then
             local label = MenuUI.label(sec.w, sec.title)
-            return room - label:getSize().h - px(8), label
+            return limit() - label:getSize().h - px(8), label
         end
-        return room
+        return limit()
     end
     local function flush()
         if #chunk == 0 then return end
@@ -132,6 +136,7 @@ function MenuUI.splitGroup(item, room)
         end
         out[#out + 1] = g
         chunk = {}
+        first = false
     end
     for _i, r in ipairs(rows) do
         chunk[#chunk + 1] = r
@@ -275,7 +280,12 @@ function MenuUI.row(w, o)
     if o.check then table.insert(trailing, MenuUI.check()) end
     if o.chevron then table.insert(trailing, icon("chevron-right", px(18), { sw = 2.25 })) end
     local right = #trailing > 0 and hstack({ gap = px(10) }, trailing) or nil
-    local icon_w = o.icon and (px(24) + px(14)) or 0
+    -- Aleph modification, 2026-11-23 (1.3.28): the icon column is as wide as
+    -- the icon given (at least 24dp), so a larger one (the Games page's 40dp
+    -- circles) no longer runs into the label.
+    local glyph = o.icon and (type(o.icon) == "string" and icon(o.icon, px(22), { sw = 2 }) or o.icon) or nil
+    local slot = glyph and math.max(px(24), glyph:getSize().w) or 0
+    local icon_w = glyph and (slot + px(14)) or 0
     local right_w = right and (right:getSize().w + px(12)) or 0
     local text_w = math.max(px(10), w - icon_w - right_w)
     local lines = o.sublines or 1
@@ -300,9 +310,8 @@ function MenuUI.row(w, o)
     local min_h = px(o.h or (o.sub and (lines > 1 and 72 or 60) or 52))
     local h = math.max(min_h, column:getSize().h + px(16))
     local items = {}
-    if o.icon then
-        local glyph = type(o.icon) == "string" and icon(o.icon, px(22), { sw = 2 }) or o.icon
-        table.insert(items, hstack({ w = px(24), h = h }, { flex(0), glyph, flex(0) }))
+    if glyph then
+        table.insert(items, hstack({ w = slot, h = h }, { flex(0), glyph, flex(0) }))
         table.insert(items, space(px(14), 1))
     end
     table.insert(items, column)

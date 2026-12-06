@@ -29,7 +29,13 @@ local try = require("aleph_try").call
 
 local Track = {}
 
+Track.PLAN_GAP = 10           -- seconds before a book with nothing to send is looked at again
 Track.MIN_GAP = 60            -- seconds between two automatic questions
+-- Aleph modification, 2026-11-24 (1.3.38): progress goes while reading every
+-- STEP percent (was every 1%, a background process and a Goodreads request
+-- up to once a minute); the exact percentage goes when the book is closed
+-- or the e-reader goes to sleep (opts.force).
+Track.STEP = 5
 Track.WAIT = 100              -- a question is stopped after this long
 Track.BACKOFF = { 300, 600, 1200, 1800 }
 
@@ -240,6 +246,14 @@ local function finish(p, plan, r, why)
 end
 
 -- ------------------------------------------------------------- the question
+-- Is a percentage for Goodreads book `id` still waiting to be sent?
+local function progressWaits(settings, id)
+    for _i, op in ipairs(settings:getSyncQueue()) do
+        if op.operation == "progress" and tostring(op.book_id) == id then return true end
+    end
+    return false
+end
+
 -- What there is to ask for the open book now, or nil. Reads only the
 -- sidecar and the reader's position.
 function Track.plan(p, opts)
@@ -276,7 +290,16 @@ function Track.plan(p, opts)
     local whole = math.floor(pct + 0.5)
     if settings:syncProgressEnabled() and whole >= 1 then
         local last = tonumber(settings:readBookSetting(file, "last_progress"))
-        if opts.force or not last or math.abs(last - whole) >= 1 then plan.percent = whole end
+        local due
+        if opts.force then
+            -- 1.3.949: closing or sleeping does not send again what Goodreads
+            -- already has, unless asked for by hand (opts.resend) or an older
+            -- percentage is still waiting to go, which this one replaces.
+            due = opts.resend or last ~= whole or progressWaits(settings, plan.id)
+        else
+            due = not last or math.abs(last - whole) >= Track.STEP
+        end
+        if due then plan.percent = whole end
     end
     if not plan.ensure and current == 2 and not plan.percent then return nil end
     return plan
@@ -299,7 +322,12 @@ function Track.tick(p, opts)
         next_at = now + Track.BACKOFF[1]
         return false
     end
-    if not plan then return false end
+    if not plan then
+        -- 1.3.98: a book with nothing to send (not linked, finished, a shelf of
+        -- its own...) was asked about again at every page turn; once in 10 s is enough.
+        if not (opts.take_over or opts.force) then next_at = now + Track.PLAN_GAP end
+        return false
+    end
     if auth_stop then
         local cookie
         try(function() cookie = p.settings:getCookie() or "" end)

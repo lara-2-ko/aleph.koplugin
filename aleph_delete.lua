@@ -41,6 +41,13 @@ function Delete.run(lib, book, with_data)
     if lfs.attributes(path, "mode") ~= "file" then return false, "missing" end
     -- On the record first: a finished book keeps counting.
     try(function() require("aleph_finished_log").update(book) end)
+    -- 1.3.81: "Delete book and its data" keeps a copy of the sidecar (highlights,
+    -- notes, position) in aleph-backup first; the file itself goes as before.
+    -- 1.3.931: when that copy cannot be made, nothing is deleted.
+    if with_data then
+        local ok_b, kept = pcall(function() return require("aleph_safety").backupSidecar(path, true) end)
+        if not ok_b or kept == false then return false, "backup" end
+    end
     local ok, err = os.remove(path)
     if not ok then return false, tostring(err) end
     try(function() require("ui/widget/booklist").resetBookInfoCache(path) end)

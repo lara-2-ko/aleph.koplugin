@@ -30,7 +30,7 @@ local function build(page, sw, sh)
     local ctx = { d = { light = light, fingerprint = "light-popup:" .. tostring(light and light.brightness) .. ":" .. tostring(light and light.on)
         .. ":" .. tostring(light and light.warmth) }, tiles = state.tiles, colour = state.colour }
     local header = UI.hstack({ w = iw, h = px(44) }, {
-        UI.text(_("Light"), { s = 20, b = true, w = iw - px(52) }),
+        UI.text(_.pgettext("Frontlight", "Light"), { s = 20, b = true, w = iw - px(52) }),
         UI.flex(0), MenuUI.iconButton("x", { kind = "close" }),
     })
     local content = UI.vstack({ w = w, h = h, pad = pad }, {

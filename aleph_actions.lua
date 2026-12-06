@@ -31,13 +31,17 @@ Actions.MAX_BUTTONS = MAX_BUTTONS
 -- Aleph's own actions: id, name, icon, the board action they run.
 local ALEPH = {
     { id = "aleph:wifi", label = function() return _("Wi-Fi") end, icon = "wifi", run = { kind = "wifi" } },
-    { id = "aleph:frontlight", label = function() return _("Light") end, icon = "sun", run = { kind = "frontlight" } },
+    { id = "aleph:frontlight", label = function() return _.pgettext("Frontlight", "Light") end, icon = "sun", run = { kind = "frontlight" } },
     { id = "aleph:night", label = function() return _("Night") end, icon = "moon", run = { kind = "night" } },
     { id = "aleph:rotate", label = function() return _("Rotate") end, icon = "rotate-cw-square", run = { kind = "rotate" } },
+    -- 1.3.31: called Sync whenever there is something to sync with (Aleph's
+    -- own Dropbox sync too, not only KOSyncthing+), and says what it does.
     { id = "aleph:refresh", label = function()
-        return require("aleph_integrations").syncthing() and _("Sync") or _("Refresh")
+        local cloud = false
+        pcall(function() cloud = require("aleph_cloud_sync").enabled() end)
+        return (cloud or require("aleph_integrations").syncthing()) and _("Sync") or _("Refresh")
     end, icon = "refresh-cw", run = { kind = "refresh" }, sub = function()
-        return _("With KOSyncthing+ and Syncery: both e-readers synced in one go; KOSyncthing+ alone: Syncthing; otherwise a library rescan")
+        return _("With Aleph sync on: both e-readers through Dropbox. Otherwise, with KOSyncthing+ and Syncery: both e-readers synced in one go; KOSyncthing+ alone: Syncthing; without them, a library rescan")
     end },
     { id = "aleph:library", label = function() return _("Library") end, icon = "library", run = { kind = "link", link = "library" } },
     { id = "aleph:series", label = function() return _("Series") end, icon = "layers-2", run = { kind = "link", link = "series" } },
@@ -50,6 +54,31 @@ local ALEPH = {
 local ALEPH_BY_ID = {}
 for _i, a in ipairs(ALEPH) do ALEPH_BY_ID[a.id] = a end
 Actions.ALEPH = ALEPH
+
+-- Aleph modification, 2026-11-21: the top menu's Controls tab, editable.
+-- Its own controls ("control:<key>"), drawn with the bundled icons (and
+-- their white twins while on); Aleph's and KOReader's actions can be put
+-- beside them. Saved in aleph.top_controls, like quick_buttons.
+local CONTROLS = {
+    { id = "control:wifi", key = "wifi", label = function() return _("Wi-Fi") end, icon = "wifi" },
+    { id = "control:night", key = "night", label = function() return _("Night") end, icon = "moon" },
+    { id = "control:rotate", key = "rotate", label = function() return _("Rotate") end, icon = "rotate-cw-square" },
+    { id = "control:light", key = "light", label = function() return _.pgettext("Frontlight", "Light") end, icon = "sun" },
+    { id = "control:sleep", key = "sleep", label = function() return _("Sleep") end, icon = "power",
+        sub = function() return _("Puts the e-reader to sleep") end },
+    { id = "control:restart", key = "restart", label = function() return _("Restart") end, icon = "refresh-cw" },
+    { id = "control:exit", key = "exit", label = function() return _("Exit") end, icon = "log-out" },
+}
+local CONTROL_BY_ID = {}
+for _i, c in ipairs(CONTROLS) do CONTROL_BY_ID[c.id] = c end
+Actions.CONTROLS = CONTROLS
+Actions.MAX_CONTROLS = 8
+-- The Controls tab as it was before it could be chosen.
+local DEFAULT_CONTROLS = { "control:wifi", "control:night", "control:rotate", "control:light", "control:restart", "control:exit" }
+-- Aleph's actions that are already controls, for the Controls tab's list.
+Actions.SAME_AS_CONTROL = { ["aleph:wifi"] = true, ["aleph:frontlight"] = true, ["aleph:night"] = true, ["aleph:rotate"] = true }
+
+function Actions.control(id) return CONTROL_BY_ID[id] end
 
 -- The buttons as they were before they could be chosen.
 local DEFAULT_BUTTONS = { "aleph:wifi", "aleph:frontlight", "aleph:night", "aleph:rotate", "aleph:refresh" }
@@ -102,7 +131,7 @@ function Actions.forget() ko_cache = nil end
 function Actions.label(id)
     if id == "default" then return _("Default") end
     if id == "none" then return _("Nothing") end
-    local a = ALEPH_BY_ID[id]
+    local a = ALEPH_BY_ID[id] or CONTROL_BY_ID[id]
     if a then return a.label() end
     if type(id) == "string" and id:sub(1, 3) == "ko:" then
         for _i, k in ipairs(Actions.koreader()) do
@@ -114,7 +143,7 @@ end
 
 -- A good icon for an action, for a new button.
 function Actions.iconFor(id)
-    local a = ALEPH_BY_ID[id]
+    local a = ALEPH_BY_ID[id] or CONTROL_BY_ID[id]
     return a and a.icon or "zap"
 end
 
@@ -152,6 +181,38 @@ function Actions.buttons(has_light)
         if id ~= "aleph:frontlight" or has_light then out[#out + 1] = { action = id } end
     end
     return out, false
+end
+
+-- The Controls tab's buttons, as Actions.buttons: { action, icon, label },
+-- and whether they were chosen. has_light: the device has a frontlight.
+function Actions.controls(has_light)
+    local stored = settings().top_controls
+    if type(stored) == "table" and #stored > 0 then
+        local out = {}
+        for _i, b in ipairs(stored) do
+            if type(b) == "table" and type(b.action) == "string" and #out < Actions.MAX_CONTROLS then
+                out[#out + 1] = { action = b.action, icon = b.icon, label = b.label }
+            end
+        end
+        if #out > 0 then return out, true end
+    end
+    local out = {}
+    for _i, id in ipairs(DEFAULT_CONTROLS) do
+        if id ~= "control:light" or has_light then out[#out + 1] = { action = id } end
+    end
+    return out, false
+end
+
+function Actions.saveControls(list)
+    local s = settings()
+    s.top_controls = list
+    G_reader_settings:saveSetting("aleph", s)
+end
+
+function Actions.resetControls()
+    local s = settings()
+    s.top_controls = nil
+    G_reader_settings:saveSetting("aleph", s)
 end
 
 function Actions.saveButtons(list)

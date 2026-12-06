@@ -52,10 +52,10 @@ Colour.FAM = FAM
 -- of its own family.
 local HUE = {
     hero = "cover", also = "blue", streak = "orange", week = "green", today = "green", goalpace = "rose",
-    toggles = "violet", highlight = "yellow", heatmap = "green", forecast = "blue", hours = "violet", records = "gold",
+    toggles = "violet", games = "rose", cweb = "brown", highlight = "yellow", heatmap = "green", forecast = "blue", hours = "violet", records = "gold",
     yearago = "blue", word = "rose", sync = "orange", clock = "blue", light = "gold", calendar = "red",
     buddy = "violet", analog = "blue", moon = "night", odometer = "red", glyph = "red", rings = "brown",
-    chapters = "cover", badge = "violet", dust = "green",
+    chapters = "cover", dust = "green",
     ["link:library"] = "orange", ["link:authors"] = "rose", ["link:series"] = "violet", ["link:device"] = "gold",
     ["link:collections"] = "orange", ["link:history"] = "green", ["link:scopes"] = "teal", ["link:search"] = "blue",
     ["shelf:random"] = "brown", ["shelf:recently-added"] = "teal", ["shelf:pick-back-up"] = "gold",
@@ -65,9 +65,9 @@ local HUE = {
     -- own families (they all fell back to blue): Today gold like Pick back
     -- up, This week violet like Series, This month rose like Word of the day,
     -- Goals and Diversity score gold like On device.
-    goal_day = "gold", goal_week = "violet", goal_month = "rose", goals = "gold", diversity = "gold",
+    goal_day = "gold", goal_pages = "green", olympus = "gold", month_ring = "gold", goal_week = "violet", goal_month = "rose", goals = "gold", diversity = "gold",
     -- Reading DNA teal, Reading rhythm orange (green until 1.2.58), Year projection orange; Monthly
-    -- challenge, Reading bingo and Weather stay blue (named here so they are
+    -- challenge, Book bingo and Weather stay blue (named here so they are
     -- blue by choice, not by falling back).
     dna = "teal", rhythm = "orange", projection = "orange", challenge = "blue", bingo = "blue", weather = "blue",
     -- Hours read: teal, picked at random.
@@ -249,8 +249,51 @@ function Colour.on(ctx)
     return Colour.scheme(ctx) ~= "off" and env().colour == true
 end
 
-function Colour.tinted(ctx)
-    return Colour.on(ctx) and ctx.colour == "tinted"
+-- Tinted: the scheme only. (Aleph modification, 2026-11-23, 1.3.27: from
+-- 1.3.14, GitHub issue #6, a tile whose colour was chosen was washed in
+-- Accents too, so choosing a colour switched that tile to Tinted. In Accents
+-- a chosen colour now goes to the tile's marks, as its own colour would;
+-- Colour.chosen keeps it on ink tiles.) The tile key is still passed by
+-- callers and no longer matters.
+function Colour.tinted(ctx, _key)
+    if not Colour.on(ctx) then return false end
+    return ctx.colour == "tinted"
+end
+
+-- A tile whose colour was chosen (Customize Home > Colour): a family name or
+-- a colour from the wheel. key: the tile's (ctx.tile_key unless given).
+function Colour.chosen(ctx, key)
+    if not Colour.on(ctx) then return false end
+    key = key or (ctx and ctx.tile_key)
+    return key ~= nil and (FAM[key] ~= nil or Colour.isHex(key))
+end
+
+-- Aleph modification, 2026-11-21: a colour from the wheel, "#rrggbb".
+function Colour.isHex(c)
+    return type(c) == "string" and c:match("^#%x%x%x%x%x%x$") ~= nil
+end
+
+-- A family made from one colour, as a cover's is (aleph's own shades of its
+-- hue): the deep shade dark enough for white text, the wash pale enough for
+-- black, so a colour picked on the wheel stays readable on e-ink. A colour
+-- with little colour in it (a grey, a beige) keeps that little.
+local hex_fams = {}
+function Colour.familyFromHex(hex)
+    local hit = hex_fams[hex]
+    if hit then return hit end
+    local r, g, b = hexRGB(hex)
+    local h, _l, sat = rgbToHls(r / 255, g / 255, b / 255)
+    local grey = sat < 0.12
+    local function s_(lo, hi) if grey then return sat end; return math.min(hi, math.max(lo, sat)) end
+    local tint = hlsHex(h, 0.85, grey and sat or 0.7)
+    hit = {
+        deep = hlsHex(h, 0.22, s_(0.4, 0.7)),
+        ink = hlsHex(h, 0.44, s_(0.6, 0.85)),
+        tint = tint,
+        wash = Colour.mix(tint, "#ffffff", 0.45),
+    }
+    hex_fams[hex] = hit
+    return hit
 end
 
 -- Aleph modification, 2026-11-20: a colour chosen for one widget on Home
@@ -274,7 +317,7 @@ Colour.CHOICES = {
 -- its widget's.
 function Colour.tileKey(item)
     local c = item and item.colour
-    if type(c) == "string" and FAM[c] then return c end
+    if type(c) == "string" and (FAM[c] or Colour.isHex(c)) then return c end
     return Colour.keyFor(item and item.type, item and item.props)
 end
 
@@ -314,6 +357,7 @@ function Colour.fam(ctx, key)
     key = key or (ctx and ctx.tile_key)
     if key == "hero" or key == "chapters" then return forPanel(leadCover(ctx) or FAM.blue) end
     if FAM[key] then return forPanel(FAM[key]) end
+    if Colour.isHex(key) then return forPanel(Colour.familyFromHex(key)) end
     return forPanel(FAM[HUE[key] or "blue"])
 end
 
@@ -395,7 +439,9 @@ end
 
 -- Ink tiles (Continue reading, the clocks, the moon) keep black in accents,
 -- except Continue reading, which takes its cover's deep shade; tinted gives
--- every one its deep shade. A jacket without colour keeps black.
+-- every one its deep shade. A jacket without colour keeps black. An ink tile
+-- whose colour was chosen takes that colour's deep shade in Accents too (it
+-- has no marks to show it in otherwise; GitHub issue #6).
 function Colour.inkFill(ctx, key)
     key = key or (ctx and ctx.tile_key)
     local Blitbuffer = require("ffi/blitbuffer")
@@ -404,7 +450,7 @@ function Colour.inkFill(ctx, key)
         local lead = leadCover(ctx)
         return lead and Colour.paint(forPanel(lead).deep) or Blitbuffer.COLOR_BLACK
     end
-    if Colour.tinted(ctx) then return Colour.paint(Colour.fam(ctx, key).deep) end
+    if Colour.tinted(ctx, key) or Colour.chosen(ctx, key) then return Colour.paint(Colour.fam(ctx, key).deep) end
     return Blitbuffer.COLOR_BLACK
 end
 
@@ -414,7 +460,7 @@ local function inkFillHex(ctx, key)
         local lead = leadCover(ctx)
         return lead and forPanel(lead).deep or nil
     end
-    return Colour.tinted(ctx) and Colour.fam(ctx, key).deep or nil
+    return (Colour.tinted(ctx, key) or Colour.chosen(ctx, key)) and Colour.fam(ctx, key).deep or nil
 end
 
 -- Quiet text on an ink tile: the grey on black, a pale shade on colour.
@@ -450,7 +496,7 @@ function Colour.chrome(ctx, chrome, key, base, hairline, firm)
         out.bg = Colour.inkFill(ctx, key)
         return out
     end
-    local tinted = Colour.tinted(ctx)
+    local tinted = Colour.tinted(ctx, key)
     if not tinted and key ~= "highlight" then return base end
     local f = Colour.fam(ctx, key)
     out.bg = Colour.paint(f.wash)

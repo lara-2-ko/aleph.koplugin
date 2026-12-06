@@ -13,6 +13,7 @@ left, a middle and a right slot. A slot shows one to three items, joined by
   date          Mon 9 Nov             battery     ▮ 88% (the board's battery)
   wifi          the Wi-Fi mark (only while on)   light   ☀ 19
   session       12m read (since the book was opened)
+  total_time    5h 40m in this book (all of it, from KOReader's statistics)
 
 The text is light gray, gray (the default) or black, or a colour of one's
 own on a colour screen, and regular or bold.
@@ -71,6 +72,7 @@ Bookends.ITEMS = {
     { id = "wifi", label = function() return _("Wi-Fi") end, sample = "" },
     { id = "light", label = function() return _("Front light") end, sample = "19" },
     { id = "session", label = function() return _("Read this sitting") end, sample = "12m read" },
+    { id = "total_time", label = function() return _("Total time in this book") end, sample = "5h 40m in this book" },
 }
 local ITEM_BY_ID = {}
 for _i, it in ipairs(Bookends.ITEMS) do ITEM_BY_ID[it.id] = it end
@@ -252,6 +254,13 @@ function Bookends.state(ui)
     if type(authors) == "table" then authors = table.concat(authors, ", ") end
     s.author = type(authors) == "string" and authors:gsub("\n", ", ") or nil
     s.session_start = ui._aleph_bookends_since
+    -- 1.3.946: KOReader's statistics: what is saved for this book and what
+    -- is not written yet.
+    local stats = ui.statistics
+    if stats and stats.settings and stats.settings.is_enabled and stats.id_curr_book then
+        local seconds = (tonumber(stats.book_read_time) or 0) + (tonumber(stats.mem_read_time) or 0)
+        if seconds >= 0 and seconds < math.huge then s.book_seconds = seconds end
+    end
     return s
 end
 
@@ -289,11 +298,21 @@ function Bookends.value(id, s, ui)
     elseif id == "date" then
         return { text = require("aleph_dates").weekdayDayMonth(os.time()) }
     elseif id == "battery" then
-        local ok, cap = pcall(function() return Device:hasBattery() and Device:getPowerDevice():getCapacity() end)
-        if ok and cap then
+        -- 1.3.98: read from the power device at most every 30 s (a page turn
+        -- asked it twice, for each paint); the minute tick still sees changes.
+        local now = os.time()
+        local hit = Bookends._battery_hit
+        if not (hit and now >= hit.at and now - hit.at < 30) then
+            local ok, cap = pcall(function() return Device:hasBattery() and Device:getPowerDevice():getCapacity() end)
             local charging = false
-            try(function() charging = Device:getPowerDevice():isCharging() and true or false end)
-            return { battery = cap, charging = charging, text = cap .. "%" }
+            if ok and cap then
+                try(function() charging = Device:getPowerDevice():isCharging() and true or false end)
+            end
+            hit = { at = now, cap = ok and cap or nil, charging = charging }
+            Bookends._battery_hit = hit
+        end
+        if hit.cap then
+            return { battery = hit.cap, charging = hit.charging, text = hit.cap .. "%" }
         end
     elseif id == "page_turner" then
         -- The Bluetooth page turner's battery (aleph_page_turner.lua).
@@ -310,6 +329,11 @@ function Bookends.value(id, s, ui)
             return Device:hasFrontlight() and powerd:frontlightIntensity()
         end)
         if ok and level then return { icon = "sun", text = tostring(level) } end
+    elseif id == "total_time" then
+        if s.book_seconds then
+            local m = s.book_seconds / 60
+            return { text = T(_("%1 in this book"), m < 60 and (floor(m) .. "m") or minutes(m)) }
+        end
     elseif id == "session" then
         if s.session_start then
             local m = (os.time() - s.session_start) / 60
@@ -582,7 +606,7 @@ end
 
 -- ------------------------------------------------------------------ ticks
 -- Items that change without a page turn.
-local TIMED = { clock = true, date = true, battery = true, wifi = true, light = true, session = true, chapter_time = true, book_time = true }
+local TIMED = { clock = true, date = true, battery = true, wifi = true, light = true, session = true, total_time = true, chapter_time = true, book_time = true }
 
 local function usesTimed(c)
     for _i, edge in ipairs({ "top", "bottom" }) do

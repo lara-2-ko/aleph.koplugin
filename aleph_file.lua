@@ -58,13 +58,16 @@ end
 function File.write(path, value)
     local f = io.open(path .. ".part", "w")
     if not f then return false end
-    f:write("return ", File.text(value))
-    f:close()
+    -- 1.3.931: a full card shows in write or close: the old file then stays.
+    local wrote = f:write("return ", File.text(value))
+    local closed = f:close()
+    if not wrote or not closed then os.remove(path .. ".part"); return false end
     return os.rename(path .. ".part", path) and true or false
 end
 
 function File.read(path)
-    local fn = path and loadfile(path) or nil
+    -- 1.3.962: read as data: the file's code sees no functions or modules.
+    local fn = path and loadfile(path, "t", {}) or nil
     if not fn then return nil end
     local ok, value = pcall(fn)
     return ok and type(value) == "table" and value or nil

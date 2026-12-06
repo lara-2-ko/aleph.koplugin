@@ -78,12 +78,34 @@ local function prune()
     for i = ChapterMap.KEEP + 1, #files do os.remove(files[i].path) end
 end
 
+local function sameChapters(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" or a.pages ~= b.pages then return false end
+    local ea, eb = a.entries, b.entries
+    if type(ea) ~= "table" or type(eb) ~= "table" or #ea ~= #eb then return false end
+    for i = 1, #ea do
+        if ea[i].t ~= eb[i].t or ea[i].p ~= eb[i].p or ea[i].d ~= eb[i].d then return false end
+    end
+    return true
+end
+ChapterMap._same = sameChapters
+
 function ChapterMap.save(md5, map)
     if not validMd5(md5) or type(map) ~= "table" then return false end
     local path = chaptersDir() .. "/" .. md5 .. ".lua"
+    local text = "return " .. require("dump")(map)
+    -- 1.3.74: every close wrote it again; not when the file holds the same
+    -- chapters (the time it was made, `at`, aside).
+    local old = io.open(path, "r")
+    if old then
+        local body = old:read("*a")
+        old:close()
+        local fn = body and load(body)
+        local ok_l, kept = pcall(fn or function() end)
+        if ok_l and sameChapters(kept, map) then memo[md5] = kept; return true end
+    end
     local f = io.open(path .. ".tmp", "w")
     if not f then return false end
-    f:write("return " .. require("dump")(map))
+    f:write(text)
     f:close()
     os.rename(path .. ".tmp", path)
     memo[md5] = map

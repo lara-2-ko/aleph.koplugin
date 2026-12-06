@@ -34,14 +34,19 @@ BoardEdit.LIBRARY = {
     { type = "time_read", name = function() return _("Time read") end, desc = function() return _("The hours you read each month this year") end, sizes = { "XL", "L" }, tab = "stats", new = true },
     { type = "books_pages", name = function() return _("Books and pages") end, desc = function() return _("Books finished and pages read each month this year") end, sizes = { "XL", "L" }, tab = "stats", new = true },
     { type = "goalpace", name = function() return _("Goal pace") end, desc = function() return _("Ahead or behind on your yearly goal") end, sizes = { "M", "S" }, tab = "stats", new = true },
-    { type = "light", name = function() return _("Light") end, desc = function() return _("Brightness and warmth steppers") end, sizes = { "M", "S" }, tab = "device", new = true },
+    { type = "light", name = function() return _.pgettext("Frontlight", "Light") end, desc = function() return _("Brightness and warmth steppers") end, sizes = { "M", "S" }, tab = "device", new = true },
     { type = "word", name = function() return _("Word of the day") end, desc = function() return _("A word you looked up, in context") end, sizes = { "M", "L" }, tab = "reading", new = true },
+    { type = "cweb", name = function() return require("aleph_cweb").label(_("Calibre-Web")) end, desc = function() return require("aleph_cweb").label(_("Browse and download books from your Calibre-Web")) end, sizes = { "S", "M" }, tab = "library", new = true },
+    { type = "games", name = function() return _("Games") end, desc = function() return _("Your installed games, a tap away") end, sizes = { "M", "S", "W", "L" }, tab = "device", new = true },
+    { type = "olympus", name = function() return "Olympus" end, desc = function() return _("Your Olympus companion, in colour") end, sizes = { "M", "L" }, tab = "device", new = true },
     { type = "toggles", name = function() return _("Quick settings") end,
         desc = function() return _("Wi-Fi, light, night mode and more: you choose the buttons") end,
         sizes = { "M", "S" }, tab = "device", new = true },
     -- Aleph modification, 2026-11-18: daily, weekly, monthly and yearly goals.
     { type = "goals", name = function() return _("Goals") end, desc = function() return _("Today, this week, this month and this year") end, sizes = { "L", "M" }, tab = "stats", new = true },
     { type = "goal_day", name = function() return _("Daily goal") end, desc = function() return _("Minutes read today") end, sizes = { "S", "M" }, tab = "stats", new = true },
+    { type = "month_ring", name = function() return _("Month ring") end, desc = function() return _("Every day of the month as a bar round a ring") end, sizes = { "M", "L" }, tab = "stats", new = true },
+    { type = "goal_pages", name = function() return _("Daily pages goal") end, desc = function() return _("Pages read today, against your goal") end, sizes = { "S", "M" }, tab = "stats", new = true },
     { type = "goal_week", name = function() return _("Weekly goal") end, desc = function() return _("Days read this week") end, sizes = { "S", "M" }, tab = "stats", new = true },
     { type = "goal_month", name = function() return _("Monthly goal") end, desc = function() return _("Books finished this month") end, sizes = { "S", "M" }, tab = "stats", new = true },
     -- Aleph modification, 2026-11-18: after BookOrbit's (aleph_more_stats.lua).
@@ -50,7 +55,7 @@ BoardEdit.LIBRARY = {
     { type = "hours_total", name = function() return _("Hours read") end, desc = function() return _("All the hours you have read on this device") end, sizes = { "S", "M" }, tab = "stats", new = true },
     { type = "projection", name = function() return _("Year projection") end, desc = function() return _("Books, pages and hours by the end of the year") end, sizes = { "M", "L" }, tab = "stats", new = true },
     { type = "diversity", name = function() return _("Diversity score") end, desc = function() return _("How widely you read: genres, authors, eras, languages") end, sizes = { "L", "M" }, tab = "stats", new = true },
-    { type = "bingo", name = function() return _("Reading bingo") end, desc = function() return _("A card of reading challenges, filled as you finish books") end, sizes = { "L", "XL", "M" }, tab = "stats", new = true },
+    { type = "bingo", name = function() return _("Book bingo") end, desc = function() return _("A card of reading challenges, filled as you finish books") end, sizes = { "L", "XL", "M" }, tab = "stats", new = true },
     { type = "dna", name = function() return _("Reading DNA") end, desc = function() return _("What kind of reader you are, in five traits") end, sizes = { "L", "M" }, tab = "stats", new = true },
     { type = "records", name = function() return _("Reading records") end, desc = function() return _("Your longest and average sessions") end, sizes = { "L", "M" }, tab = "stats", new = true },
     { type = "hours", name = function() return _("When you read") end, desc = function() return _("Your reading by hour of the day") end, sizes = { "M", "L" }, tab = "stats", new = true },
@@ -72,6 +77,17 @@ BoardEdit.LIBRARY = {
     { type = "week", name = function() return _("This week") end, desc = function() return _("Minutes read each day") end, sizes = { "M", "S" }, tab = "stats" },
     { type = "today", name = function() return _("Today") end, desc = function() return _("Minutes read today") end, sizes = { "S" }, tab = "stats" },
     { type = "calendar", name = function() return _("Reading calendar") end, desc = function() return _("This month, one square a day") end, sizes = { "M", "L" }, tab = "stats" },
+    -- 1.3.951, after BookOrbit's.
+    { type = "shelf", name = function() return _("Continue reading shelf") end,
+        desc = function() return _("Covers of the books you are reading") end, sizes = { "XL", "L" }, tab = "library",
+        new = true, props = { source = "in-progress" } },
+    { type = "shelf", name = function() return _("Shelf from your library") end,
+        desc = function() return _("One collection, genre, series or author") end, sizes = { "XL", "L" }, tab = "library",
+        new = true, pick = true, props = { source = "random" } },
+    { type = "yearago", name = function() return _("A year ago") end,
+        desc = function() return _("What you were reading this time last year") end, sizes = { "M", "L" }, tab = "stats", new = true },
+    { type = "sync", name = function() return _("Sync status") end,
+        desc = function() return _("When Aleph last synced, with Sync now") end, sizes = { "S", "M" }, tab = "device", new = true },
     { type = "shelf", name = function() return _("Up next in series") end,
         desc = function() return _("The next book in each series you read") end, sizes = { "L", "XL" }, tab = "library",
         props = { source = "up-next-in-series" } },
@@ -173,7 +189,7 @@ end
 -- The library entry an item came from, for its supported sizes.
 function BoardEdit.entryFor(item)
     local picked = item.type == "shelf" and item.props
-        and false
+        and item.props.params ~= nil
     for _i, entry in ipairs(BoardEdit.LIBRARY) do
         if picked and entry.pick then return entry end
         if entry.type == item.type and (entry.type ~= "shelf" and entry.type ~= "link" and entry.type ~= "buddy" or sameProps(entry.props, item.props)) then
@@ -304,6 +320,31 @@ function BoardEdit:boardEditRun(action)
             it.colour = action.fam
             edit.changed = true
         end
+    -- Aleph modification, 2026-11-21: any colour, from the colour wheel
+    -- (aleph_color_wheel.lua); kept as "#rrggbb", its shades made from it.
+    elseif kind == "edit-colour-wheel" then
+        local it = items[edit.selected or 0]
+        if not it then return end
+        local Colour = require("aleph_board_colour")
+        local start = Colour.isHex(it.colour) and it.colour
+            or Colour.FAM[it.colour] and Colour.FAM[it.colour].ink
+            or (Colour.FAM[Colour.HUE[Colour.keyFor(it.type, it.props)] or "blue"] or Colour.FAM.blue).ink
+        require("aleph_color_wheel").open{
+            title = _("Widget colour"), hex = start,
+            on_use = function(hex)
+                if self.board_edit ~= edit then return end
+                it.colour = hex
+                edit.changed = true
+                self:updateItems(nil, true)
+            end,
+            on_reset = function()
+                if self.board_edit ~= edit then return end
+                it.colour = nil
+                edit.changed = true
+                self:updateItems(nil, true)
+            end,
+        }
+        return
     elseif kind == "edit-move" then
         local i = edit.selected
         local j = i and i + action.delta
@@ -362,14 +403,14 @@ function BoardEdit:boardEditRun(action)
         edit.sheet_page = 1
     elseif kind == "sheet-page" then
         edit.sheet_page = math.max(1, (edit.sheet_page or 1) + action.delta)
-    elseif kind == "sheet-add" and action.entry.pick then
+    elseif kind == "sheet-add" and action.entry.pick and not action.props then
         edit.sheet = false
         self:updateItems(nil, true)
-        return self:boardPickShelfSource()
+        return self:boardPickShelfSource(action.entry)
     elseif kind == "sheet-add" then
         local entry = action.entry
         local cw, rh = BoardLayout.sizeDims(entry.sizes[1], g.cols)
-        local item = { type = entry.type, cw = cw, rh = rh, chrome = entry.chrome or "line", props = entry.props and copyItem(entry).props or nil }
+        local item = { type = entry.type, cw = cw, rh = rh, chrome = entry.chrome or "line", props = action.props or entry.props and copyItem(entry).props or nil }
         table.insert(items, item)
         if not self:boardPageFits(g, items) then
             -- Try the smallest size it offers before giving up.
@@ -396,38 +437,52 @@ end
 -- Which list to pick a shelf from. The list opens in pick mode: tapping an
 -- entry adds it as a shelf instead of opening it.
 
+-- Aleph modification, 2026-11-24 (1.3.45): the Pages panel in the board's
+-- style, with the pages' order (aleph_board_pages.lua); it was a plain
+-- KOReader list.
 function BoardEdit:boardShowPagesMenu()
-    local DialogUI = require("aleph_dialog_ui")
+    return require("aleph_board_pages").show(self)
+end
+
+function BoardEdit:boardGoToPage(index)
+    if not self.current_context then return end
+    self.current_context.board_page = math.max(1, math.min(BoardStore.PAGE_COUNT, index))
+    if self.board_edit then self.board_edit.selected = nil end
+    self:updateItems(nil, true)
+end
+
+-- Page `from` to place `to` (its neighbour): the two change places. The page
+-- on screen stays on screen. Saved with the rest when Customize closes.
+function BoardEdit:boardMovePage(from, to)
+    local edit = self.board_edit
+    if not edit or to < 1 or to > BoardStore.PAGE_COUNT or from == to or not edit.pages[from] or not edit.pages[to] then
+        return false
+    end
+    -- Names by page from now on, so they move with their pages.
+    BoardStore.pinPageNames(edit.pages)
+    edit.pages[from], edit.pages[to] = edit.pages[to], edit.pages[from]
+    local cur = self:boardPage()
+    if cur == from then self.current_context.board_page = to
+    elseif cur == to then self.current_context.board_page = from end
+    edit.selected = nil
+    edit.changed = true
+    self:updateItems(nil, true)
+    return true
+end
+
+function BoardEdit:boardRenameCurrentPage()
     local page = self:boardPage()
-    local names = BoardStore.pageNames(self.board_edit and self.board_edit.pages)
-    DialogUI.actions{
-        title = _("Pages"),
-        rows = {
-            { icon = "pen-line", label = _("Rename this page"), sub = names[page], run = function()
-                local input = require("aleph_input")
-                input.prompt{
-                    title = _("Rename this page"),
-                    text = names[page],
-                    hint = _("Empty: its usual name"),
-                    ok_label = _("Save"),
-                    on_ok = function(name)
-                        BoardStore.renamePage(page, name)
-                        self:updateItems(nil, true)
-                    end,
-                }
-            end },
-            { icon = "rotate-ccw", label = _("Reset this page"), sub = _("Back to how it started"), run = function()
-                self:boardResetPage(self:boardPage())
-            end },
-            { icon = "rotate-ccw", label = _("Reset all pages"), sub = _("Every page back to how it started"), run = function()
-                DialogUI.confirm{
-                    title = _("Reset all pages?"),
-                    text = _("Every page goes back to its starting layout."),
-                    ok_label = _("Reset"),
-                    on_ok = function() self:boardResetAll() end,
-                }
-            end },
-        },
+    local pages = self.board_edit and self.board_edit.pages
+    local names = BoardStore.pageNames(pages)
+    require("aleph_input").prompt{
+        title = _("Rename this page"),
+        text = names[page],
+        hint = _("Empty: its usual name"),
+        ok_label = _("Save"),
+        on_ok = function(name)
+            BoardStore.renamePage(page, name, pages)
+            self:updateItems(nil, true)
+        end,
     }
 end
 
@@ -437,7 +492,11 @@ function BoardEdit:boardResetPage(page)
     local g = self:boardGeometry()
     local state = BoardStore.read(self.settings)
     local m = BoardMetrics.get()
-    local starter = BoardStore.starterPages(g.cols, state.preset, self:boardHasLight(), m.w > m.h)[page]
+    -- 1.3.45: the starter page with this page's id (pages can change order).
+    local starters = BoardStore.starterPages(g.cols, state.preset, self:boardHasLight(), m.w > m.h)
+    local starter = starters[page]
+    local id = edit.pages[page] and edit.pages[page].id
+    for _i, sp in ipairs(starters) do if sp.id == id then starter = sp end end
     local packed = BoardLayout.fitPage(g, starter.base, starter.extras)
     local items = {}
     for _i, it in ipairs(packed.placed) do table.insert(items, copyItem(it)) end

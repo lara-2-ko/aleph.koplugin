@@ -46,29 +46,60 @@ function BoardStore.pageName(id)
 end
 
 -- The names of a list of pages, in order: the reader's own name for a page
--- (Pages > Rename this page) when given, else the page's.
-function BoardStore.pageNames(pages)
-    local names = {}
+-- (Pages > Rename) when given, else the page's.
+-- 1.3.45: a name is kept by the page's id ("home", "insights", ...), so it
+-- follows the page when the pages change order; names kept by place ("1"..
+-- "4", before 1.3.45) still count until the page is renamed or moved.
+local function ownNames()
     local own = {}
     pcall(function()
         local stored = require("aleph_prefs").get().page_names
         if type(stored) == "table" then own = stored end
     end)
+    return own
+end
+function BoardStore.pageNames(pages)
+    local names = {}
+    local own = ownNames()
     for index = 1, BoardStore.PAGE_COUNT do
         local page = pages and pages[index]
-        local mine = own[tostring(index)]
-        names[index] = (type(mine) == "string" and mine ~= "") and mine or BoardStore.pageName(page and page.id or BoardStore.PAGE_IDS[index])
+        local id = page and page.id or BoardStore.PAGE_IDS[index]
+        local mine = own[id]
+        if mine == nil then mine = own[tostring(index)] end
+        names[index] = (type(mine) == "string" and mine ~= "") and mine or BoardStore.pageName(id)
     end
     return names
 end
 
-function BoardStore.renamePage(index, name)
+-- Names kept by place moved to their pages' ids (`pages` in their order now).
+function BoardStore.pinPageNames(pages)
+    local own = ownNames()
+    local names, moved = {}, false
+    for k, v in pairs(own) do names[k] = v end
+    for index = 1, BoardStore.PAGE_COUNT do
+        local key = tostring(index)
+        local page = pages and pages[index]
+        local id = page and page.id or BoardStore.PAGE_IDS[index]
+        if names[key] ~= nil then
+            if names[id] == nil then names[id] = names[key] end
+            names[key] = nil
+            moved = true
+        end
+    end
+    if moved then require("aleph_prefs").set("page_names", next(names) and names or nil) end
+end
+
+-- index: the page's place in `pages` (its id names it).
+function BoardStore.renamePage(index, name, pages)
+    BoardStore.pinPageNames(pages)
     local Prefs = require("aleph_prefs")
     local stored = Prefs.get().page_names
     local names = {}
     if type(stored) == "table" then for k, v in pairs(stored) do names[k] = v end end
+    local page = pages and pages[index]
+    local id = page and page.id or BoardStore.PAGE_IDS[index]
     name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    names[tostring(index)] = name ~= "" and name or nil
+    names[id] = name ~= "" and name or nil
     Prefs.set("page_names", next(names) and names or nil)
 end
 

@@ -660,6 +660,159 @@ function Highlight.pin(hl, it)
     hl.selected_text = nil
 end
 
+-- Aleph modification, 2026-11-21: what a highlight's menu shows is the
+-- reader's choice (Settings > Reader > Highlight menu; aleph_hlmenu_page.lua):
+-- 4 to 7 buttons, always with More, in this order, and 4 to 9 colours.
+-- A tool is one of KOReader's text buttons (by its name, without the number
+-- KOReader sorts them by), shown only when KOReader has it; `koreader` names
+-- KOReader's button a built-in one stands for, left out of More with it.
+local MENU_BUTTONS = {
+    { id = "style", icon = "palette", label = function() return _("Style") end },
+    { id = "dictionary", icon = "book-open-text", tool = true, label = function() return _("Dictionary") end },
+    { id = "search", icon = "search", tool = true, label = function() return _("Search") end },
+    { id = "note", icon = "pen-line", koreader = "add_note", label = function() return _("Note") end },
+    { id = "pin", icon = "pin", koreader = "aleph_pin", label = function() return _("Pin") end },
+    { id = "details", icon = "info", label = function() return _("Details") end },
+    { id = "copy", icon = "files", tool = true, label = function() return _("Copy") end },
+    { id = "wikipedia", icon = "wikipedia", tool = true, label = function() return _("Wikipedia") end },
+    { id = "translate", icon = "arrow-left-right", tool = true, label = function() return _("Translate") end },
+    { id = "aleph_xray", icon = "sparkles", tool = true, label = function() return _("X-Ray") end },
+    { id = "delete", icon = "trash", label = function() return _("Delete") end },
+    { id = "more", icon = "ellipsis", fixed = true, label = function() return _("More") end },
+}
+local MENU_BY_ID = {}
+for _i, b in ipairs(MENU_BUTTONS) do MENU_BY_ID[b.id] = b end
+Highlight.MENU_BUTTONS = MENU_BUTTONS
+Highlight.MENU_MIN, Highlight.MENU_MAX_BUTTONS, Highlight.MENU_MAX_COLOURS = 4, 7, 9
+local DEFAULT_MENU = { "style", "dictionary", "search", "note", "pin", "delete", "more" }
+
+-- The buttons chosen, in MENU_BUTTONS' order, More always among them.
+function Highlight.menuButtons()
+    local stored = Prefs.get().hl_menu_buttons
+    local on = {}
+    if type(stored) == "table" and #stored > 0 then
+        for _i, id in ipairs(stored) do if MENU_BY_ID[id] then on[id] = true end end
+    else
+        for _i, id in ipairs(DEFAULT_MENU) do on[id] = true end
+    end
+    on.more = true
+    local out = {}
+    for _i, b in ipairs(MENU_BUTTONS) do
+        if on[b.id] and #out < Highlight.MENU_MAX_BUTTONS then out[#out + 1] = b.id end
+    end
+    if out[#out] ~= "more" then out[#out] = "more" end
+    return out
+end
+
+-- Turns a button on or off; false and why when the limits forbid it.
+function Highlight.setMenuButton(id, on)
+    local def = MENU_BY_ID[id]
+    if not def or def.fixed then return false end
+    local list = Highlight.menuButtons()
+    local has = {}
+    for _i, x in ipairs(list) do has[x] = true end
+    if on and not has[id] then
+        if #list >= Highlight.MENU_MAX_BUTTONS then return false, "max" end
+        has[id] = true
+    elseif not on and has[id] then
+        if #list <= Highlight.MENU_MIN then return false, "min" end
+        has[id] = nil
+    end
+    local out = {}
+    for _i, b in ipairs(MENU_BUTTONS) do if has[b.id] then out[#out + 1] = b.id end end
+    Prefs.set("hl_menu_buttons", out)
+    return true
+end
+
+-- The colours shown, in KOReader's order (up to nine).
+function Highlight.menuColours(class)
+    local off = Prefs.get().hl_menu_colours_off
+    off = type(off) == "table" and off or {}
+    local out = {}
+    for _i, entry in ipairs(class and class.highlight_colors or {}) do
+        if not off[entry[2]] and #out < Highlight.MENU_MAX_COLOURS then out[#out + 1] = entry[2] end
+    end
+    return out
+end
+
+function Highlight.setMenuColour(class, id, on)
+    local off = {}
+    local stored = Prefs.get().hl_menu_colours_off
+    for k, v in pairs(type(stored) == "table" and stored or {}) do off[k] = v end
+    local shown = #Highlight.menuColours(class)
+    local is_on = not off[id]
+    if on and not is_on then
+        if shown >= Highlight.MENU_MAX_COLOURS then return false, "max" end
+        off[id] = nil
+    elseif not on and is_on then
+        if shown <= Highlight.MENU_MIN then return false, "min" end
+        off[id] = true
+    end
+    Prefs.set("hl_menu_colours_off", next(off) and off or nil)
+    return true
+end
+
+function Highlight.resetMenu()
+    Prefs.set("hl_menu_buttons", nil)
+    Prefs.set("hl_menu_colours_off", nil)
+    Prefs.set("hl_menu_colour_names", nil)
+end
+
+local function toolName(key) return (tostring(key):gsub("^[%d_]+", "")) end
+
+local function findTool(hl, name)
+    local buttons = hl._highlight_buttons
+    if type(buttons) ~= "table" then return nil end
+    for key, make in pairs(buttons) do
+        if toolName(key) == name then return make end
+    end
+end
+
+-- The button KOReader would show for this highlight, made as its menu
+-- makes it (with the highlight as the selected text).
+local function makeTool(hl, it, index, name)
+    local make = findTool(hl, name)
+    if not make then return nil end
+    local before = hl.selected_text
+    hl.selected_text = require("util").tableDeepCopy(it)
+    local ok, button = pcall(make, hl, index)
+    hl.selected_text = before
+    if ok and type(button) == "table" then return button end
+end
+
+function Highlight.toolLabel(hl, it, name)
+    local button = makeTool(hl, it, nil, name)
+    if not button then return nil end
+    if button.show_in_highlight_dialog_func and not button.show_in_highlight_dialog_func() then return nil end
+    return button.text or (button.text_func and button.text_func()) or nil
+end
+
+function Highlight.runTool(hl, it, index, name)
+    hl.selected_text = require("util").tableDeepCopy(it)
+    local make = findTool(hl, name)
+    if not make then return end
+    local ok, button = pcall(make, hl, index)
+    if ok and type(button) == "table" and button.callback then
+        local done, err = pcall(button.callback)
+        if not done then require("logger").warn("Aleph: highlight " .. tostring(name) .. " failed:", err) end
+    end
+end
+
+-- Left out of More from a highlight: what its row has already.
+Highlight.inRow = function(key)
+    local name = toolName(key)
+    for _i, id in ipairs(Highlight.menuButtons()) do
+        local def = MENU_BY_ID[id]
+        if (def.tool and def.id == name) or def.koreader == name then return true end
+    end
+    return false
+end
+
+local function colourScreen()
+    local ok, on = pcall(function() return Device.screen:isColorEnabled() end)
+    return ok and on
+end
+
 -- The menu is kept in one table, `c`: hl (the reader's highlight module),
 -- index (which highlight), and by_letter (the arrows move by a letter, not a word).
 local function actionsItem(c) return c.hl.ui.annotation.annotations[c.index] end
@@ -668,54 +821,106 @@ local function actionsBuild(c, p, sw, sh)
     local hl, index = c.hl, c.index
     local it = actionsItem(c)
     if not it then p:close(); return BoardUI.overlay(sw, sh, {}) end
-    local w = math.min(px(500), sw - 2 * px(12))
     local pad = px(12)
-    local iw = w - 2 * pad
     local movable = not it.text_edited
-    -- The actions, each an icon over its name; Pin when pins are on.
-    local actions = {
-        { "trash", _("Delete"), "delete" }, { "palette", _("Style"), "style" },
-        { "pen-line", _("Note"), "note" },
-    }
-    if Highlight.pinButton(hl) then actions[#actions + 1] = { "pin", Highlight.pinLabel(hl, it), "pin" } end
-    actions[#actions + 1] = { "info", _("Details"), "details" }
-    actions[#actions + 1] = { "ellipsis", _("More"), "more" }
+    -- The actions chosen (Settings > Reader > Highlight menu), each an icon
+    -- over its name. KOReader's own buttons (Dictionary, Search, Copy…) and
+    -- Pin are shown only when there; More has everything else.
+    local actions = {}
+    for _i, id in ipairs(Highlight.menuButtons()) do
+        local def = MENU_BY_ID[id]
+        if def.tool then
+            local label = Highlight.toolLabel(hl, it, id)
+            if label then actions[#actions + 1] = { def.icon, label, "tool", id } end
+        elseif id == "pin" then
+            if Highlight.pinButton(hl) then actions[#actions + 1] = { "pin", Highlight.pinLabel(hl, it), "pin" } end
+        else
+            actions[#actions + 1] = { def.icon, def.label(), id }
+        end
+    end
+    local colours = colourScreen() and Highlight.menuColours(hl) or {}
+    -- As wide as its rows need (a button 76 wide, a colour 54), within the
+    -- screen.
+    local names = Prefs.is("hl_menu_colour_names")
+    local need = math.max(px(360), #actions * px(76), #colours * (names and px(64) or px(54)))
+    local w = math.min(need + 2 * pad, sw - 2 * px(12))
+    local iw = w - 2 * pad
     local n = #actions
     local gap = px(6)
     local cw = floor((iw - (n - 1) * gap) / n)
     local ch = px(58)
+    local fs = n >= 7 and 11 or 12
     local border = math.max(1, px(1.25))
     local cells = {}
     for i, a in ipairs(actions) do
         local this_w = i == n and (iw - (n - 1) * (cw + gap)) or cw
         local inner = BoardUI.vstack({ w = this_w - 2 * border, h = ch - 2 * border, align = "center" }, {
             BoardUI.flex(0), BoardUI.icon(a[1], px(20), { sw = 2.25 }), BoardUI.space(nil, px(4)),
-            BoardUI.text(a[2], { s = 12, b = true, w = this_w - px(6), align = "center", data = true }), BoardUI.flex(0),
+            BoardUI.text(a[2], { s = BoardUI.fitSize(a[2], { s = fs, b = true }, this_w - px(6), 9), b = true, w = this_w - px(4), align = "center", data = true }), BoardUI.flex(0),
         })
         table.insert(cells, BoardUI.hit(BoardUI.box({ w = this_w, h = ch, radius = px(12), border = border, border_col = INK.g6, bg = INK.white }, inner),
-            { kind = a[3] }))
+            { kind = a[3], key = a[4] }))
     end
-    -- The arrows: start and end, each earlier or later, with the step
-    -- (a word or a letter) between them, all on one line.
-    local function arrow(side, dir)
-        local name = dir < 0 and "chevron-left" or "chevron-right"
-        local aw, ah = px(42), px(36)
-        local box = BoardUI.box({ w = aw, h = ah, radius = px(10), border = border, border_col = movable and INK.g6 or INK.gd, bg = INK.white },
-            BoardUI.hstack({ w = aw - 2 * border, h = ah - 2 * border }, { BoardUI.flex(0),
-                BoardUI.icon(name, px(18), { col = movable and "black" or "gb", sw = 2.5 }), BoardUI.flex(0) }))
-        return movable and BoardUI.hit(box, { kind = "move", side = side, dir = dir }) or box
+    local items = {}
+    -- On a colour screen: every highlight colour, in KOReader's order, as
+    -- circles without names (the current one checked); a tap recolours it.
+    if #colours > 0 then
+        local colw = floor(iw / math.max(1, #colours))
+        local d = math.min(px(40), colw - px(8))
+        local circles = {}
+        for _i, id in ipairs(colours) do
+            local hex = Palette.hex(id)
+            local on = it.color == id
+            local mark = on and BoardUI.icon("check", px(18), { col = luminance(hex) > 0.6 and "black" or "white", sw = 3 }) or BoardUI.space(1, 1)
+            local circ = BoardUI.circle(d, { bg = colorOf(hex), border = on and math.max(2, px(2.5)) or border,
+                border_col = on and INK.black or INK.g6 }, mark)
+            local cell = BoardUI.hstack({ w = colw, h = d + px(8) }, { BoardUI.flex(0), circ, BoardUI.flex(0) })
+            -- Its name under it (Settings > Reader > Highlight menu > Names
+            -- of the colours): smaller when long, down to 9; left out when
+            -- even that does not fit.
+            if names then
+                local name = Palette.name(hl, id)
+                local room = colw - px(4)
+                local size = BoardUI.fitSize(name, { s = 11, b = on }, room, 9)
+                local label = BoardUI.text(name, { s = size, b = on, data = true })
+                local fits = label:getSize().w <= room
+                if label.free then label:free() end
+                cell = BoardUI.vstack({ w = colw, align = "center" }, {
+                    cell,
+                    fits and BoardUI.text(name, { s = size, b = on, w = room, align = "center", data = true }) or BoardUI.space(nil, px(14)),
+                })
+            end
+            table.insert(circles, BoardUI.hit(cell, { kind = "color", id = id }))
+        end
+        table.insert(items, BoardUI.hstack({ w = iw }, circles))
+        table.insert(items, BoardUI.space(nil, px(10)))
     end
-    local function lab(str) return BoardUI.text(str, { s = 12, b = true, col = INK.g4 }) end
-    local moves = BoardUI.hstack({ w = iw, gap = px(6) }, {
-        lab(_("Start")), arrow(0, -1), arrow(0, 1), BoardUI.flex(0),
-        MenuUI.pill(c.by_letter and _("Letter") or _("Word"), { kind = "outline", h = 32, s = 12, pad_x = 12, action = { kind = "step" } }),
-        BoardUI.flex(0),
-        arrow(1, -1), arrow(1, 1), lab(_("End")),
-    })
-    local items = { BoardUI.hstack({ w = iw, gap = gap }, cells), BoardUI.space(nil, px(10)), moves }
-    if not movable then
-        table.insert(items, BoardUI.space(nil, px(8)))
-        table.insert(items, BoardUI.text(_("The text of this highlight was edited, so its ends cannot be moved."), { s = 12, col = INK.g4, w = iw, lines = 2 }))
+    table.insert(items, BoardUI.hstack({ w = iw, gap = gap }, cells))
+    -- The arrows (Settings > Reader > Arrows in the highlight menu, off
+    -- unless turned on; the posts at the ends move a highlight too): start
+    -- and end, each earlier or later, with the step (a word or a letter)
+    -- between them, all on one line.
+    if Prefs.is("highlight_arrows") then
+        local function arrow(side, dir)
+            local name = dir < 0 and "chevron-left" or "chevron-right"
+            local aw, ah = px(42), px(36)
+            local box = BoardUI.box({ w = aw, h = ah, radius = px(10), border = border, border_col = movable and INK.g6 or INK.gd, bg = INK.white },
+                BoardUI.hstack({ w = aw - 2 * border, h = ah - 2 * border }, { BoardUI.flex(0),
+                    BoardUI.icon(name, px(18), { col = movable and "black" or "gb", sw = 2.5 }), BoardUI.flex(0) }))
+            return movable and BoardUI.hit(box, { kind = "move", side = side, dir = dir }) or box
+        end
+        local function lab(str) return BoardUI.text(str, { s = 12, b = true, col = INK.g4 }) end
+        table.insert(items, BoardUI.space(nil, px(10)))
+        table.insert(items, BoardUI.hstack({ w = iw, gap = px(6) }, {
+            lab(_("Start")), arrow(0, -1), arrow(0, 1), BoardUI.flex(0),
+            MenuUI.pill(c.by_letter and _("Letter") or _("Word"), { kind = "outline", h = 32, s = 12, pad_x = 12, action = { kind = "step" } }),
+            BoardUI.flex(0),
+            arrow(1, -1), arrow(1, 1), lab(_("End")),
+        }))
+        if not movable then
+            table.insert(items, BoardUI.space(nil, px(8)))
+            table.insert(items, BoardUI.text(_("The text of this highlight was edited, so its ends cannot be moved."), { s = 12, col = INK.g4, w = iw, lines = 2 }))
+        end
     end
     local content = BoardUI.vstack({ w = w, pad = pad }, items)
     local b2 = math.max(1, px(1.5))
@@ -744,6 +949,12 @@ local function actionsAction(c, p, action)
             hl.selected_text = util.tableDeepCopy(it)
             hl:onShowHighlightMenu(index)
         end
+    elseif k == "tool" then
+        local it = actionsItem(c)
+        p:close()
+        if it then Highlight.runTool(hl, it, index, action.key) end
+    elseif k == "color" then
+        if action.id then applyChange(hl, index, "color", action.id); p:refresh() end
     elseif k == "move" then hl:updateHighlight(index, action.side, action.dir, c.by_letter)
     elseif k == "step" then c.by_letter = not c.by_letter; p:refresh()
     end
@@ -786,6 +997,7 @@ local MENU_ICONS = {
     ["08_share_text"] = "corner-up-right", ["09_view_html"] = "scroll-text", ["10_user_dict"] = "book-marked",
     ["11_follow_link"] = "arrow-up-right", ["12_search"] = "search", ["12_generate_qr_code"] = "layout-grid",
     ["12_0_make_handmade_toc_item"] = "list-ordered", ["13_aleph_pin"] = "pin", ["14_aleph_xray"] = "sparkles",
+    ["aleph_details"] = "info",
 }
 
 local function buttonEnabled(b)
@@ -1028,9 +1240,21 @@ function Highlight.install()
         local entries = {}
         for idx, fn_button in require("ffi/util").orderedPairs(self._highlight_buttons) do
             local button = fn_button(self, index)
-            if not button.show_in_highlight_dialog_func or button.show_in_highlight_dialog_func() then
+            -- From a highlight's More: what is not in its row already.
+            local shown = not (index and Highlight.inRow(idx))
+            if shown and (not button.show_in_highlight_dialog_func or button.show_in_highlight_dialog_func()) then
                 table.insert(entries, { id = idx, button = button })
             end
+        end
+        -- Details, when the highlight's row does not have it.
+        local details_in_row = false
+        for _i, id in ipairs(Highlight.menuButtons()) do if id == "details" then details_in_row = true end end
+        if index and not details_in_row and self.ui.annotation.annotations[index] then
+            local this = self
+            table.insert(entries, { id = "aleph_details", button = { text = _("Details"), callback = function()
+                this:onClose()
+                this.ui.bookmark:showBookmarkDetails(index)
+            end } })
         end
         local ok, err = pcall(Highlight.openMenu, self, index, entries)
         if not ok then

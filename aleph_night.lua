@@ -382,7 +382,4 @@ function Night.timeLabel(minutes)
     return string.format("%02d:%02d", math.floor(minutes / 60), minutes % 60)
 end
 
--- For tests.
-function Night._setLast(v) last_night = v end
-
 return Night

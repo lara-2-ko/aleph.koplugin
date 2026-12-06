@@ -298,7 +298,9 @@ function BoardHost:boardItemAction(item, d)
         return { kind = "shelf", source = source, props = item.props }
     elseif t == "link" then
         return { kind = "link", link = item.props and item.props.link }
-    elseif t == "yearago" and d.year_ago and d.year_ago.book then
+    elseif t == "sync" then
+        return { kind = "sync-status" }
+    elseif t == "yearago" and d.year_ago and d.year_ago.here then
         return { kind = "detail", book_id = d.year_ago.book.id }
     elseif t == "word" and d.word then
         return { kind = "lookup", word = d.word.word }
@@ -308,6 +310,14 @@ function BoardHost:boardItemAction(item, d)
         return { kind = "silverfish" }
     elseif t == "weather" then
         return { kind = "weather" }
+    elseif t == "cweb" then
+        return { kind = "cweb" }
+    elseif t == "olympus" then
+        -- Opens the Olympus game.
+        return { kind = "olympus" }
+    elseif t == "games" then
+        -- A tap beside the games: which games, and their icons.
+        return { kind = "games-settings" }
     elseif t == "streak" then
         -- Reading insights (readinginsights.koplugin), when it is installed.
         return { kind = "insights", view = "streak" }
@@ -321,12 +331,12 @@ function BoardHost:boardItemAction(item, d)
         return { kind = "insights", view = "insights" }
     elseif t == "time_read" or t == "books_pages" then
         return { kind = "insights", view = "insights" }
-    elseif t == "hours_total" then
+    elseif t == "hours_total" or t == "month_ring" then
         -- Reading insights opens on all time.
         return { kind = "insights", view = "insights" }
     elseif t == "records" or t == "dna" or t == "diversity" then
         return { kind = "insights", view = "records" }
-    elseif t == "goals" or t == "goal_day" or t == "goal_week" or t == "goal_month" then
+    elseif t == "goals" or t == "goal_day" or t == "goal_pages" or t == "goal_week" or t == "goal_month" then
         -- Where the goals are set.
         return { kind = "goal-settings" }
     elseif t == "hours" then
@@ -391,6 +401,8 @@ function BoardHost:boardColourBar(item, g)
     local d = px(28)
     local ring = math.max(2, px(2.5))
     local chosen = type(item.colour) == "string" and BoardColour.FAM[item.colour] and item.colour or nil
+    -- Aleph modification, 2026-11-21: or a colour from the wheel.
+    local custom = BoardColour.isHex(item.colour) and item.colour or nil
     local function swatch(fam_name, hex)
         local on = chosen == fam_name
         local disc = BoardUI.circle(d, { border = math.max(1, px(1)), border_col = INK.white, bg = BoardColour.paint(hex) }, space(1, 1))
@@ -400,19 +412,26 @@ function BoardHost:boardColourBar(item, g)
     local own = BoardColour.keyFor(item.type, item.props)
     local default_hex = BoardColour.FAM[BoardColour.HUE[own] or "blue"] and BoardColour.FAM[BoardColour.HUE[own] or "blue"].ink or BoardColour.FAM.blue.ink
     local function defaultPill()
-        local label = text(_("Default"), { s = 12, b = true, col = chosen and INK.white or INK.black })
+        local label = text(_("Default"), { s = 12, b = true, col = (chosen or custom) and INK.white or INK.black })
         local w = label:getSize().w + d + px(16)
         local inner = hstack({ h = px(32), gap = px(5) }, { space(px(3), 1),
             BoardUI.circle(px(16), { border = math.max(1, px(1)), border_col = INK.white, bg = BoardColour.paint(default_hex) }, space(1, 1)), label })
-        return BoardUI.hit(hstack({ h = bar_h }, { space(px(4), 1), BoardUI.box({ w = w, h = px(32), radius = px(16), bg = not chosen and INK.white or nil,
-            border = chosen and math.max(1, px(1)) or 0, border_col = INK.g8 }, inner), space(px(4), 1) }), { kind = "edit-colour-set" })
+        return BoardUI.hit(hstack({ h = bar_h }, { space(px(4), 1), BoardUI.box({ w = w, h = px(32), radius = px(16), bg = not (chosen or custom) and INK.white or nil,
+            border = (chosen or custom) and math.max(1, px(1)) or 0, border_col = INK.g8 }, inner), space(px(4), 1) }), { kind = "edit-colour-set" })
     end
     local function back()
         return BoardUI.hit(hstack({ h = bar_h }, { space(px(8), 1), icon("check", px(19), { col = "white", sw = 2.5 }), space(px(10), 1) }), { kind = "edit-colour" })
     end
-    local name = text(chosen and BoardColour.choiceName(chosen) or _("Default"), { s = 11, b = true, col = INK.gb })
+    local name = text(chosen and BoardColour.choiceName(chosen) or custom or _("Default"), { s = 11, b = true, col = INK.gb, data = custom ~= nil })
     local swatches = {}
     for _i, c in ipairs(BoardColour.CHOICES) do swatches[#swatches + 1] = swatch(c.fam, BoardColour.FAM[c.fam].ink) end
+    -- The wheel: any colour. Ringed with the colour picked on it, if one was.
+    do
+        local inside = custom and BoardUI.circle(d, { border = math.max(1, px(1)), border_col = INK.white, bg = BoardColour.paint(custom) }, space(1, 1))
+            or BoardUI.circle(d, { border = math.max(1, px(1)), border_col = INK.white, bg = INK.black }, icon("palette", px(18), { col = "white", sw = 2.25 }))
+        local cell = custom and BoardUI.circle(d + 2 * ring + px(2), { border = ring, border_col = INK.white, bg = INK.black }, inside) or inside
+        swatches[#swatches + 1] = BoardUI.hit(hstack({ w = d + 2 * ring + px(2), h = bar_h }, { flex(0), cell, flex(0) }), { kind = "edit-colour-wheel" })
+    end
     local function row(list) return hstack({ h = bar_h, gap = px(2) }, list) end
     local head = { space(px(10), 1), name, space(px(8), 1), defaultPill() }
     local one = {}
@@ -423,7 +442,7 @@ function BoardHost:boardColourBar(item, g)
     if inner:getSize().w > g.w - px(8) then
         local first, second = {}, {}
         for _i, v in ipairs(head) do first[#first + 1] = v end
-        for i, s in ipairs(swatches) do if i <= 5 then first[#first + 1] = s else second[#second + 1] = s end end
+        for i, sw in ipairs(swatches) do if i <= 6 then first[#first + 1] = sw else second[#second + 1] = sw end end
         second[#second + 1] = back()
         inner = vstack({ align = "center" }, { row(first), row(second) })
     end
@@ -802,7 +821,9 @@ function BoardHost:boardBuildScreen(ctx, g, page, screen_w, screen_h, opts)
             require("logger").info("Aleph: Home page " .. tostring(page) .. " built, " .. Mem.summary() .. ": " .. table.concat(types, ", "))
             -- Aleph modification, 2026-11-19 (1.2.51): memory low: what is
             -- no longer used is given back now, not when Lua next gets to it.
-            Mem.relieve("after Home page " .. tostring(page))
+            pcall(function() require("aleph_startup").homeBuilt() end)
+            Mem.relieve("after Home page " .. tostring(page), { collect_later = true })
+            Mem.afterBuild()
         end)
         self._board_tiles = tiles
         self._board_header = header

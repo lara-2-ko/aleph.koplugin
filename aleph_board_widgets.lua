@@ -854,7 +854,9 @@ W.calendar = function(ctx, w, hh)
     local now = d.now
     local t = os.date("*t", now)
     local first = os.time({ year = t.year, month = t.month, day = 1, hour = 12 })
-    local lead = tonumber(os.date("%w", first))
+    -- 1.3.36: the week from Settings > Home > Week starts on.
+    local first_wd = BoardData.firstWeekday()
+    local lead = (tonumber(os.date("%w", first)) - (first_wd - 1)) % 7
     local days = tonumber(os.date("%d", os.time({ year = t.year, month = t.month + 1, day = 0, hour = 12 })))
     local today = t.day
     -- Which days of this month had reading, from the heatmap's minutes.
@@ -909,8 +911,8 @@ W.calendar = function(ctx, w, hh)
     if numbered and not strip then
         local items = {}
         for i = 1, 7 do
-            local wd_t = os.time({ year = 2026, month = 10, day = 3 + i, hour = 12 }) -- Sunday 4 Oct 2026
-            table.insert(items, text(BoardData.shortWeekday(wd_t):sub(1, 1), { s = 11, col = INK.g4, w = cell, align = "center" }))
+            local wd_t = os.time({ year = 2026, month = 10, day = 2 + first_wd + i, hour = 12 }) -- 4 Oct 2026 a Sunday
+            table.insert(items, text(BoardData.initial(BoardData.shortWeekday(wd_t)), { s = 11, col = INK.g4, w = cell, align = "center" }))
         end
         header = vstack({ w = grid_w, h = head_row_h }, { hstack({ gap = gap }, items) })
     end
@@ -1036,7 +1038,7 @@ local SHELF_TITLES = {
     ["up-next-in-series"] = function() return _("Up next in series") end,
     ["random"] = function() return _("Discover") end,
     ["recently-added"] = function() return _("Recently added") end,
-    ["in-progress"] = function() return _("In progress") end,
+    ["in-progress"] = function() return _("Continue reading") end,
     ["pick-back-up"] = function() return _("Pick back up") end,
     ["finished"] = function() return _("Finished this year") end,
 }
@@ -1057,7 +1059,17 @@ W.shelf = function(ctx, w, hh, props, item)
     local d = ctx.d
     local pad = px(12)
     local iw = w - 2 * pad
-    local fetched = d.shelves[BoardStore.shelfKey(props)]
+    local key = BoardStore.shelfKey(props)
+    local fetched = d.shelves[key]
+    -- 1.3.951: a shelf of one collection, genre, series or author.
+    if not fetched and type(props.params) == "table" and d.customShelf then
+        fetched = d.customShelf(props)
+        d.shelves[key] = fetched
+        local menu = ctx.menu
+        if menu and menu.prepareCover then
+            for i = 1, math.min(8, #(fetched or {})) do menu:prepareCover(fetched[i]) end
+        end
+    end
     local books = fetched or {}
     local title_size = 11
     local cap_h = px(6) + lh1(title_size)
@@ -1576,6 +1588,7 @@ local function goalRows(d)
         end
     end
     add(g.day, _("Today"), _("min"), _("Today"))
+    add(g.pages, _("Pages today"), _.ngettext("page", "pages", g.pages and g.pages.goal or 2), _("Pages"))
     add(g.week, _("This week"), _.ngettext("day", "days", g.week and g.week.goal or 2), _("Week"))
     add(g.month, Dates.longMonth(d.now or os.time()), _.ngettext("book", "books", g.month and g.month.goal or 2), Dates.shortMonth(d.now or os.time()))
     add(g.year, tostring(g.year and g.year.year or os.date("%Y")), _.ngettext("book", "books", g.year and g.year.goal or 2), tostring(g.year and g.year.year or os.date("%Y")))
@@ -1762,6 +1775,9 @@ local GOAL_ONE = {
     day = { label = function() return _("Today") end, unit = function() return _("min") end,
         off = function() return _("Set a daily goal in Settings > Profile.") end,
         left = function(n) return T(_("%1 min to go"), n) end },
+    pages = { label = function() return _("Pages today") end, unit = function(g) return _.ngettext("page", "pages", g) end,
+        off = function() return _("Set a daily pages goal in Settings > Profile.") end,
+        left = function(n) return T(_.ngettext("%1 page to go", "%1 pages to go", n), n) end },
     week = { label = function() return _("This week") end, unit = function(g) return _.ngettext("day", "days", g) end,
         off = function() return _("Set a weekly goal in Settings > Profile.") end,
         left = function(n) return T(_.ngettext("%1 day to go", "%1 days to go", n), n) end },
@@ -1843,6 +1859,7 @@ local function goalOne(key)
     end
 end
 W.goal_day = goalOne("day")
+W.goal_pages = goalOne("pages")
 W.goal_week = goalOne("week")
 W.goal_month = goalOne("month")
 
@@ -2244,6 +2261,140 @@ W.time_read = function(ctx, w, hh)
     return pick(variants)
 end
 
+-- Aleph modification, 2026-11-28 (1.3.99): Month ring, after BookOrbit's
+-- widget: each day of this month a bar round a ring (its length the minutes
+-- read, a colour for each week), a dot for each day to come, a mark on today,
+-- the share of the days so far that had reading in the middle, and at the
+-- side the month's time, days read and best day.
+local MONTH_WEEK_HUES = { "gold", "teal", "violet", "orange", "green" }
+local function monthRingArt(ctx, dia, days, today, mins, max_min)
+    local BoardArt = require("aleph_board_art")
+    local N = BoardArt.n
+    local on = BoardColour.on(ctx)
+    local c = fam(ctx)
+    local cx = dia / 2
+    local r0 = dia * 0.31
+    local room = cx - r0 - dia * 0.05
+    local body = { '<circle cx="' .. N(cx) .. '" cy="' .. N(cx) .. '" r="' .. N(r0) .. '" fill="none" stroke="' .. c.grid
+        .. '" stroke-width="' .. N(math.max(2, dia * 0.02)) .. '"/>' }
+    local bw = math.max(2, 2 * math.pi * r0 / days * 0.58)
+    local function pt(r, a, off)
+        -- A point at radius r, angle a (0 = top, clockwise), sideways by off.
+        local x = cx + r * math.sin(a) + off * math.cos(a)
+        local y = cx - r * math.cos(a) + off * math.sin(a)
+        return N(x) .. "," .. N(y)
+    end
+    for day = 1, days do
+        local a = (day - 1) / days * 2 * math.pi
+        if day > today then
+            body[#body + 1] = '<circle cx="' .. N(cx + (r0 + dia * 0.045) * math.sin(a)) .. '" cy="' .. N(cx - (r0 + dia * 0.045) * math.cos(a))
+                .. '" r="' .. N(math.max(1.5, dia * 0.012)) .. '" fill="' .. c.grid .. '"/>'
+        else
+            local m = mins[day] or 0
+            local len = m > 0 and math.max(dia * 0.02, room * m / math.max(1, max_min)) or math.max(1.5, dia * 0.012)
+            local fill = c.mid
+            if m > 0 then
+                if on then
+                    local hue = BoardColour.FAM[MONTH_WEEK_HUES[(math.floor((day - 1) / 7) % #MONTH_WEEK_HUES) + 1]]
+                    fill = BoardColour.hex(hue.ink)
+                else
+                    fill = "#000000"
+                end
+            end
+            local r1 = r0 + dia * 0.03
+            body[#body + 1] = '<polygon points="' .. pt(r1, a, -bw / 2) .. " " .. pt(r1, a, bw / 2) .. " "
+                .. pt(r1 + len, a, bw / 2) .. " " .. pt(r1 + len, a, -bw / 2) .. '" fill="' .. fill .. '"/>'
+        end
+    end
+    -- Today: a ring on the circle at today's place.
+    local at = (today - 1) / days * 2 * math.pi
+    local tx, ty = cx + r0 * math.sin(at), cx - r0 * math.cos(at)
+    local rr = math.max(4, dia * 0.045)
+    body[#body + 1] = '<circle cx="' .. N(tx) .. '" cy="' .. N(ty) .. '" r="' .. N(rr) .. '" fill="#ffffff" stroke="' .. c.ink
+        .. '" stroke-width="' .. N(math.max(1.5, dia * 0.014)) .. '"/>'
+    body[#body + 1] = '<circle cx="' .. N(tx) .. '" cy="' .. N(ty) .. '" r="' .. N(rr * 0.5) .. '" fill="' .. c.ink .. '"/>'
+    return BoardArt.svg(dia, dia, table.concat(body))
+end
+
+local function monthRing(d)
+    local now = d.now or os.time()
+    local t = os.date("*t", now)
+    local days = tonumber(os.date("%d", os.time({ year = t.year, month = t.month + 1, day = 0, hour = 12 })))
+    local mins, total, read, best, best_day = {}, 0, 0, 0, nil
+    for day = 1, t.day do
+        local key_t = os.time({ year = t.year, month = t.month, day = day, hour = 12 })
+        local idx = math.floor((key_t - d.heatmap_start) / 86400 + 0.5) + 1
+        local m = d.heatmap[idx] or 0
+        mins[day] = m
+        total = total + m
+        if m > 0 then read = read + 1 end
+        if m > best then best, best_day = m, day end
+    end
+    return { days = days, today = t.day, mins = mins, total = total, read = read, best = best, best_day = best_day,
+        percent = math.floor(100 * read / math.max(1, t.day) + 0.5), month_start = os.time({ year = t.year, month = t.month, day = 1, hour = 0 }) }
+end
+
+W.month_ring = function(ctx, w, hh)
+    local d = ctx.d
+    local Dates = require("aleph_dates")
+    local R = monthRing(d)
+    local title = _("This month")
+    if R.total <= 0 then
+        return emptyTile(ctx, w, hh, title, "calendar", _("Your days of reading this month appear here as you read on this device."))
+    end
+    local pages = BoardData.pagesMonth(d.now or os.time(), R.month_start)
+    local pad = px(12)
+    local iw = w - 2 * pad
+    local month = Dates.longMonth(d.now or os.time())
+    local label = pages > 0 and T(_.ngettext("%1 · %2 page", "%1 · %2 pages", pages), month, formatCount(pages)) or month
+    local max_min = 1
+    for day = 1, R.today do max_min = math.max(max_min, R.mins[day] or 0) end
+    local variants = {}
+    for _i, with_side in ipairs({ true, false }) do
+        table.insert(variants, function()
+            local dia = hh - 2 * pad - lh1(13) - px(8)
+            if dia < px(90) then error("ring too small") end
+            local side_w = with_side and (iw - dia - px(12)) or 0
+            if with_side and side_w < px(80) then error("no room at the side") end
+            local art = monthRingArt(ctx, dia, R.days, R.today, R.mins, max_min)
+            local pct = text(R.percent .. "%", { s = dia >= px(130) and 22 or 18, b = true })
+            local pw, ph = pct:getSize().w, pct:getSize().h
+            local disc = BoardUI.overlay(dia, dia, {
+                { widget = art },
+                { widget = pct, x = math.floor((dia - pw) / 2), y = math.floor((dia - ph) / 2) },
+            })
+            local items
+            if with_side then
+                local best = R.best_day and T(_("best %1"), Dates.shortMonth(d.now or os.time()) .. " " .. R.best_day) or nil
+                local side = vstack({ w = side_w }, {
+                    flex(0),
+                    text(BoardData.formatShortDuration(R.total), { s = 24, b = true, data = true }),
+                    text(T(_.ngettext("%1 day read", "%1 days read", R.read), R.read), { s = 13, col = INK.g4, w = side_w, data = true }),
+                    best and text(best, { s = 13, col = INK.g4, w = side_w, data = true }) or false,
+                    flex(0),
+                })
+                items = hstack({ w = iw, h = dia, gap = px(12), valign = "center" }, { disc, side })
+            else
+                items = hstack({ w = iw, h = dia }, { flex(0), disc, flex(0) })
+            end
+            return vstack({ w = w, h = hh, pad = pad }, {
+                head(iw, label, icon("calendar", px(16), BoardColour.icon(ctx, 2.25))),
+                space(nil, px(8)),
+                items,
+            })
+        end)
+    end
+    -- Too short for a ring: the month and what was read.
+    table.insert(variants, function()
+        return vstack({ w = w, h = hh, pad = pad }, {
+            head(iw, label, icon("calendar", px(16), BoardColour.icon(ctx, 2.25))),
+            space(nil, px(6)),
+            text(T(_.ngettext("%1 day read", "%1 days read", R.read), R.read) .. " · " .. BoardData.formatShortDuration(R.total), { s = 13, col = INK.g4, w = iw, data = true }),
+        })
+    end)
+    return pick(variants)
+end
+
 W.books_pages = function(ctx, w, hh)
     local ym = ctx.d.year_months
     local title = _("Books and pages")
@@ -2446,7 +2597,7 @@ W.diversity = function(ctx, w, hh)
     return pick(variants)
 end
 
--- Aleph modification, 2026-11-18: Reading bingo (aleph_bingo.lua): the card
+-- Aleph modification, 2026-11-18: Book bingo (aleph_bingo.lua): the card
 -- in small, the books read and the bingos; a tap opens it full screen.
 W.bingo = function(ctx, w, hh)
     local Bingo = require("aleph_bingo")
@@ -2456,7 +2607,7 @@ W.bingo = function(ctx, w, hh)
     local mark = icon("grid-3x3", px(16), BoardColour.icon(ctx, 2.25))
     if not card then
         return vstack({ w = w, h = hh, pad = pad }, {
-            head(iw, _("Reading bingo"), mark),
+            head(iw, _("Book bingo"), mark),
             space(nil, px(6)),
             hint(_("Tap to make a card of 12 or 24 reading challenges."), iw, hh - 2 * pad - lh1(13) - px(6)),
         })
@@ -2496,7 +2647,7 @@ W.bingo = function(ctx, w, hh)
                 grid = vstack({ w = iw, align = "center" }, lines)
             end
             return vstack({ w = w, h = hh, pad = pad }, {
-                head(iw, _("Reading bingo"), text(right, { s = 12, col = INK.g4 })),
+                head(iw, _("Book bingo"), text(right, { s = 12, col = INK.g4 })),
                 flex(px(6)),
                 grid,
                 flex(0),
@@ -2512,7 +2663,7 @@ W.bingo = function(ctx, w, hh)
     for _i, vs in ipairs({ 26, 22, 18 }) do
         table.insert(variants, function()
             return vstack({ w = w, h = hh, pad = pad }, {
-                head(iw, _("Reading bingo"), mark),
+                head(iw, _("Book bingo"), mark),
                 flex(px(4)),
                 runs({ { t = formatCount(p.read), b = true, s = vs }, { t = " / " .. formatCount(p.total) .. " " .. _.pgettext("Bingo", "read"), col = INK.g4 } }, { s = 13, w = iw }),
                 space(nil, px(6)),
@@ -2526,7 +2677,7 @@ W.bingo = function(ctx, w, hh)
     end
     table.insert(variants, function()
         return vstack({ w = w, h = hh, pad = pad }, {
-            head(iw, _("Reading bingo"), text(right, { s = 12, col = INK.g4 })),
+            head(iw, _("Book bingo"), text(right, { s = 12, col = INK.g4 })),
             flex(0),
         })
     end)
@@ -2607,6 +2758,217 @@ W.toggles = function(ctx, w, hh)
     return hstack({ w = w, h = hh }, { space(pad, 1), hstack({}, cells), flex(0) })
 end
 
+-- Aleph modification, 2026-11-21: a doorway to Calibre-Web (the Library
+-- showing Calibre-Web's books since 1.3.17). It asks nothing of the server:
+-- only what is set.
+-- 1.3.951, after BookOrbit's: the book read longest around this day last
+-- year, from this device's reading statistics.
+W.yearago = function(ctx, w, hh)
+    local pad = px(12)
+    local iw, ih = w - 2 * pad, hh - 2 * pad
+    local y = ctx.d.year_ago
+    local top = head(iw, _("A year ago"), icon("calendar", px(16), BoardColour.icon(ctx, 2.25)))
+    if not y then
+        return vstack({ w = w, h = hh, pad = pad }, {
+            top, space(nil, px(6)),
+            hint(_("No reading on this device around this day last year."), iw, ih - top:getSize().h - px(6)),
+        })
+    end
+    local room = ih - top:getSize().h - px(8)
+    local cover_h = math.max(px(30), room)
+    local cover_w = math.min(math.floor(cover_h * 2 / 3 + 0.5), math.floor(iw * 0.36))
+    cover_h = math.min(cover_h, math.floor(cover_w * 1.5 + 0.5))
+    local tw = iw - cover_w - px(10)
+    if y.here and ctx.menu and ctx.menu.prepareCover then ctx.menu:prepareCover(y.book) end
+    local lines = { { y.book.title or "?", { s = 14, b = true, lines = 2 } } }
+    if y.when then lines[#lines + 1] = { y.when, { s = 12, col = INK.g3 } } end
+    local read = BoardData.formatDuration(y.minutes)
+    if y.days > 1 then read = T(_("%1 over %2 days"), read, y.days) end
+    lines[#lines + 1] = { read, { s = 12, col = INK.g3 } }
+    if y.stopped_at then lines[#lines + 1] = { T(_("Got to %1%"), y.stopped_at), { s = 12, col = INK.g3 } } end
+    local col, used = {}, 0
+    for _i, l in ipairs(lines) do
+        l[2].w, l[2].data = tw, true
+        local t = text(l[1], l[2])
+        if #col > 0 and used + t:getSize().h > room then break end
+        used = used + t:getSize().h
+        col[#col + 1] = t
+    end
+    return vstack({ w = w, h = hh, pad = pad }, {
+        top, space(nil, px(8)),
+        hstack({ w = iw, gap = px(10), valign = "top" }, {
+            cover(ctx, y.book, cover_w, cover_h, { border = thin() }),
+            vstack({ w = tw }, col),
+        }),
+        flex(0),
+    })
+end
+
+-- 1.3.951: when Aleph sync last ran and what waits, with Sync now. A tap
+-- elsewhere on it opens the Sync status page.
+W.sync = function(ctx, w, hh)
+    local Status = require("aleph_sync_status")
+    local s = Status.summary()
+    local pad = px(12)
+    local iw, ih = w - 2 * pad, hh - 2 * pad
+    local top = head(iw, _("Sync"), icon("refresh-cw", px(16), BoardColour.icon(ctx, 2.25)))
+    if not s.on then
+        return vstack({ w = w, h = hh, pad = pad }, {
+            top, space(nil, px(6)), hint(_("Aleph sync is off."), iw, ih - top:getSize().h - px(6)),
+        })
+    end
+    local when = Status.when(s.at)
+    local note = not s.ok and _("Did not finish") or (s.waiting > 0 and T(_("%1 waiting"), s.waiting)) or _("Up to date")
+    if not s.at then note = s.waiting > 0 and T(_("%1 waiting"), s.waiting) or "" end
+    local label = text(_("Sync now"), { s = 12, b = true })
+    local bw, bh = math.min(iw, label:getSize().w + px(24)), px(28)
+    local button = BoardUI.hit(BoardUI.box({ w = bw, h = bh, radius = math.floor(bh / 2), border = math.max(1, px(1.25)), border_col = INK.black },
+        hstack({ w = bw - 2 * math.max(1, px(1.25)), h = bh - 2 * math.max(1, px(1.25)) }, { flex(0), label, flex(0) })), { kind = "sync-now" })
+    local items = { top, flex(0),
+        text(when, { s = BoardUI.fitSize(when, { s = 16, b = true }, iw, 12), b = true, w = iw }) }
+    if note ~= "" and top:getSize().h + lh1(16) + lh1(12) + bh + px(8) <= ih then items[#items + 1] = text(note, { s = 12, col = INK.g4, w = iw }) end
+    items[#items + 1] = flex(0)
+    items[#items + 1] = button
+    return vstack({ w = w, h = hh, pad = pad }, items)
+end
+W.cweb = function(ctx, w, hh)
+    local CW = require("aleph_cweb")
+    local title = require("aleph_cweb").label(_("Calibre-Web"))
+    local pad = px(12)
+    local iw, ih = w - 2 * pad, hh - 2 * pad
+    local top = head(iw, title, icon("globe", px(16), BoardColour.icon(ctx, 2.25)))
+    if not CW.configured() then
+        return vstack({ w = w, h = hh, pad = pad }, {
+            top, space(nil, px(6)),
+            hint(require("aleph_cweb").label(_("Set it up in Settings → Library → Calibre-Web.")), iw, ih - top:getSize().h - px(6)),
+        })
+    end
+    local host = tostring(CW.config().url or ""):gsub("^%a+://", ""):gsub("/.*$", "")
+    local room = ih - top:getSize().h
+    local big = math.max(px(24), math.min(px(44), room - lh1(12) - px(8)))
+    return vstack({ w = w, h = hh, pad = pad }, {
+        top,
+        flex(0),
+        hstack({ w = iw, gap = px(10) }, {
+            icon("library-big", big, BoardColour.icon(ctx, 2)),
+            vstack({ w = iw - big - px(10) }, {
+                text(_("Browse and download"), { s = BoardUI.fitSize(_("Browse and download"), { s = 13, b = true }, iw - big - px(10), 11), b = true, w = iw - big - px(10) }),
+                text(host, { s = 11, col = INK.g4, w = iw - big - px(10), data = true }),
+            }),
+        }),
+        flex(0),
+    })
+end
+
+-- Aleph modification, 2026-11-20: the installed games (aleph_games.lua),
+-- each a circle with its icon and name; a tap opens it. Which games and
+-- their icons: Settings > Home > Games.
+-- Olympus (olympus.koplugin): today's companion, or the eggs, and how many
+-- of the creatures have hatched. The sprites are painted in colour on a
+-- colour screen (aleph_olympus.lua).
+W.olympus = function(ctx, w, hh)
+    local Olympus = require("aleph_olympus")
+    local title = "Olympus"
+    local mark = icon("gamepad-2", px(16), BoardColour.icon(ctx, 2.25))
+    if not Olympus.installed() then
+        return emptyTile(ctx, w, hh, title, "gamepad-2", _("Install the Olympus plugin to see your companion here."))
+    end
+    local o = Olympus.read()
+    if not o then
+        return emptyTile(ctx, w, hh, title, "gamepad-2", _("Open Olympus once and your companion appears here."))
+    end
+    local pad = px(12)
+    local iw, ih = w - 2 * pad, hh - 2 * pad
+    local top = head(iw, title, mark)
+    local room = ih - top:getSize().h - px(6)
+    local coloured = BoardColour.on(ctx)
+    local d = math.max(px(40), math.min(room, math.floor(iw * 0.42), px(120)))
+    local pic
+    if o.char and o.char.key then
+        pic = Olympus.widget(o.char.key, d, coloured)
+    elseif #o.eggs > 0 then
+        local n = math.min(#o.eggs, 3)
+        local ed = math.max(px(28), math.min(d, math.floor((iw * 0.42) / n)))
+        local cells = {}
+        for i = 1, n do
+            local e = o.eggs[i]
+            local f = Olympus.eggFile(e.tier, e.stage, e.cold)
+            cells[#cells + 1] = Olympus.widget(f, ed, coloured)
+        end
+        pic = hstack({}, cells)
+        d = ed * n
+    end
+    local tw = iw - (pic and (d + px(10)) or 0)
+    local lines = {}
+    if o.char then
+        lines[#lines + 1] = text(o.char.name, { s = 16, b = true, w = tw, data = true })
+        lines[#lines + 1] = text(T(_("%1 of %2 pages today"), o.pages, o.goal), { s = 12, w = tw, data = true })
+        local note
+        if o.ember then note = _("The torch has gone out.")
+        elseif o.met then note = _("Today's goal is done")
+        elseif o.streak > 0 then note = T(_("%1-day streak"), o.streak) end
+        if note then lines[#lines + 1] = text(note, { s = 12, w = tw, data = true }) end
+    else
+        lines[#lines + 1] = text(#o.eggs > 0 and _("Eggs to hatch") or _("No companion yet"), { s = 14, b = true, w = tw, data = true })
+    end
+    lines[#lines + 1] = text(T(_("%1 of %2 hatched"), o.hatched, o.total), { s = 12, w = tw, data = true })
+    local body = pic and hstack({ w = iw }, { pic, space(px(10), 1), vstack({ w = tw }, lines) }) or vstack({ w = iw }, lines)
+    return vstack({ w = w, h = hh, pad = pad }, { top, flex(0), body, flex(0) })
+end
+
+W.games = function(ctx, w, hh)
+    local Games = require("aleph_games")
+    local list = Games.shown()
+    local title = _("Games")
+    if #list == 0 then
+        return emptyTile(ctx, w, hh, title, "gamepad-2", _("No games found. Add one in Settings → Home → Games."))
+    end
+    local pad = px(12)
+    local iw, ih = w - 2 * pad, hh - 2 * pad
+    local top = head(iw, title, icon("gamepad-2", px(16), BoardColour.icon(ctx, 2.25)))
+    local room = ih - top:getSize().h - px(6)
+    local look = BoardColour.icon(ctx, 2.25)
+    -- As many columns as fit cells of 72 or more; rows as the height allows
+    -- (a tall tile has two). Labels under the circles when there is room.
+    local min_cell = px(72)
+    local cols = math.max(1, math.min(#list, math.floor(iw / min_cell)))
+    local with_labels = true
+    -- A small tile: two by two, icons only.
+    if cols < 2 and #list >= 2 then cols, with_labels = 2, false end
+    local label_h = with_labels and (lh1(12) + px(4)) or 0
+    local row_h = math.min(px(44), math.floor(iw / cols) - px(12)) + label_h
+    local rows = math.max(1, math.min(math.ceil(#list / cols), math.floor((room + px(8)) / (row_h + px(8)))))
+    if with_labels and rows == 1 and room < row_h then with_labels, label_h = false, 0 end
+    local cw = math.floor(iw / cols)
+    local lines = {}
+    for r = 1, rows do
+        local cells = {}
+        for c = 1, cols do
+            local p = list[(r - 1) * cols + c]
+            if p then
+                local avail_d = math.floor((room - (rows - 1) * px(8)) / rows) - label_h - px(4)
+                local d = math.max(px(28), math.min(px(44), cw - px(12), avail_d))
+                local circle = BoardUI.circle(d, { bg = INK.white, border = math.max(1, px(1.5)) },
+                    icon(Games.icon(p), math.floor(d * 0.46 + 0.5), look))
+                local parts = { hstack({ w = cw }, { flex(0), circle, flex(0) }) }
+                if with_labels then
+                    parts[#parts + 1] = space(nil, px(4))
+                    parts[#parts + 1] = text(p.label, { s = BoardUI.fitSize(p.label, { s = 12 }, cw - px(4), 10), w = cw - px(4), align = "center", data = true })
+                end
+                cells[#cells + 1] = BoardUI.hit(vstack({ w = cw, align = "center" }, parts), { kind = "game", name = p.name })
+            end
+        end
+        if #lines > 0 then lines[#lines + 1] = space(nil, px(8)) end
+        lines[#lines + 1] = hstack({ w = iw }, cells)
+    end
+    return vstack({ w = w, h = hh, pad = pad }, {
+        top,
+        flex(0),
+        vstack({ w = iw }, lines),
+        flex(0),
+    })
+end
+
 -- Frontlight and warmth, set without leaving the dashboard.
 local function stepButton(d, name)
     return BoardUI.circle(d, { bg = INK.white, border = math.max(1, px(1.5)) }, icon(name, math.floor(d * 0.5 + 0.5), { sw = 2.75 }))
@@ -2619,7 +2981,7 @@ W.light = function(ctx, w, hh)
     local iw, ih = w - 2 * pad, hh - 2 * pad
     if not lt then
         return vstack({ w = w, h = hh, pad = pad }, {
-            head(iw, _("Light"), icon("sun", px(16), BoardColour.icon(ctx, 2.25))),
+            head(iw, _.pgettext("Frontlight", "Light"), icon("sun", px(16), BoardColour.icon(ctx, 2.25))),
             space(nil, px(6)),
             hint(_("This device has no frontlight."), iw, hh - 2 * pad - lh1(13) - px(6), { sizes = { 12, 11 } }),
         })
@@ -2627,7 +2989,7 @@ W.light = function(ctx, w, hh)
     local function compact(bd, s)
         return function()
             return vstack({ w = w, h = hh, pad = pad }, {
-                head(iw, _("Light"), icon("sun", px(16), BoardColour.icon(ctx, 2.25))),
+                head(iw, _.pgettext("Frontlight", "Light"), icon("sun", px(16), BoardColour.icon(ctx, 2.25))),
                 flex(0),
                 hstack({ w = iw }, {
                     BoardUI.hit(stepButton(bd, "minus"), { kind = "light", what = "brightness", delta = -5 }),
@@ -2656,7 +3018,7 @@ W.light = function(ctx, w, hh)
             end
             local label = rows_n == 2 and _("Brightness · Warmth") or _("Brightness")
             return vstack({ w = w, h = hh, pad = pad }, {
-                head(iw, _("Light"), with_label and text(label, { s = 12, col = INK.g4 }) or nil),
+                head(iw, _.pgettext("Frontlight", "Light"), with_label and text(label, { s = 12, col = INK.g4 }) or nil),
                 flex(0),
                 stepper("sun", lt.brightness, "brightness", "gold"),
                 rows_n == 2 and space(nil, px(5)) or false,
@@ -2681,7 +3043,7 @@ local function forecastStrip(k, tw)
         table.insert(cells, vstack({ w = cw, align = "center" }, {
             rect(cw, px(8), is_end and BoardColour.ink(ctx, INK.black) or (is_today and BoardColour.mid(ctx, INK.g6) or BoardColour.track(ctx, INK.gc)), px(4)),
             space(nil, px(3)),
-            text(BoardData.shortWeekday(t):sub(1, 1), { s = 11, b = is_end or is_today, col = (is_end or is_today) and INK.black or INK.g4, w = cw, align = "center" }),
+            text(BoardData.initial(BoardData.shortWeekday(t)), { s = 11, b = is_end or is_today, col = (is_end or is_today) and INK.black or INK.g4, w = cw, align = "center" }),
         }))
     end
     return hstack({ gap = g }, cells)
@@ -2917,7 +3279,7 @@ end
 -- ------------------------------------------------------------------- decor
 -- The decor widgets (aleph_board_decor) load the first time a board
 -- draws or offers one.
-local DECOR_TYPES = { buddy = true, analog = true, moon = true, odometer = true, glyph = true, rings = true, chapters = true, badge = true, dust = true }
+local DECOR_TYPES = { buddy = true, analog = true, moon = true, odometer = true, glyph = true, rings = true, chapters = true, dust = true }
 local function decor()
     local Decor = require("aleph_board_decor")
     if not rawget(W, "buddy") then Decor.install(W, { head = head, formatCount = formatCount }) end
@@ -2932,6 +3294,11 @@ end })
 BoardWidgets.SIG = setmetatable({}, { __index = function(_t, k)
     if DECOR_TYPES[k] then return decor().SIG[k] end
 end })
+
+rawset(BoardWidgets.SIG, "sync", function()
+    local s = require("aleph_sync_status").summary()
+    return table.concat({ tostring(s.on), tostring(s.at), tostring(s.ok), s.waiting }, ":")
+end)
 
 -- The widgets that show the time to the minute: redrawn on their own each
 -- minute (aleph_browser.lua's clock tick, aleph_board_host.lua).

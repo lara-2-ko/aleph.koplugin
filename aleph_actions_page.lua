@@ -102,8 +102,15 @@ function Page.pickAction(o)
                     list[#list + 1] = { id = "default", label = _("Default"), sub = o.default_label }
                     list[#list + 1] = { id = "none", label = _("Nothing"), sub = _("A tap does nothing") }
                 end
+                if o.controls then
+                    for _i, a in ipairs(Actions.CONTROLS) do
+                        list[#list + 1] = { id = a.id, label = a.label(), sub = a.sub and a.sub() or nil, icon = a.icon }
+                    end
+                end
                 for _i, a in ipairs(Actions.ALEPH) do
-                    list[#list + 1] = { id = a.id, label = a.label(), sub = a.sub and a.sub() or nil, icon = a.icon }
+                    if not (o.controls and Actions.SAME_AS_CONTROL[a.id]) then
+                        list[#list + 1] = { id = a.id, label = a.label(), sub = a.sub and a.sub() or nil, icon = a.icon }
+                    end
                 end
             else
                 list = Actions.koreader()
@@ -247,19 +254,43 @@ function Page.pickIcon(title, current, on_select)
     return page
 end
 
+-- ------------------------------------------------------- the two lists
+-- The Quick settings widget's buttons, and (Aleph modification, 2026-11-21)
+-- the top menu's Controls tab: the same editing, each its own list.
+local WIDGET_BUTTONS = {
+    list = function() return Actions.buttons(hasLight()) end,
+    save = function(list) Actions.saveButtons(list) end,
+    reset = function() Actions.resetButtons() end,
+    max = function() return Actions.MAX_BUTTONS end,
+    name = function() return _("Quick settings") end,
+    reset_sub = function() return _("Wi-Fi, Light, Night, Rotate and Sync / Refresh") end,
+    note = function() return _("The buttons of the Quick settings widget. An action from KOReader or a plugin runs as its gesture does.") end,
+}
+local CONTROL_BUTTONS = {
+    controls = true,
+    list = function() return Actions.controls(hasLight()) end,
+    save = function(list) Actions.saveControls(list) end,
+    reset = function() Actions.resetControls() end,
+    max = function() return Actions.MAX_CONTROLS end,
+    name = function() return _("Controls tab") end,
+    reset_sub = function() return _("Wi-Fi, Night, Rotate, Light, Restart and Exit") end,
+    note = function() return _("The buttons of the top menu's Controls tab. An action from KOReader or a plugin runs as its gesture does; one of Aleph's opens Home for it.") end,
+}
+
 -- ------------------------------------------------------- a button's sheet
 local function buttonGlyph(b, size)
     return BoardUI.circle(px(size), { bg = INK.white, border = math.max(1, px(1.5)) },
         icon(Actions.buttonIcon(b), floor(px(size) * 0.46 + 0.5), { sw = 2.25 }))
 end
 
-local function editButton(main, index)
+local function editButton(main, index, store)
+    store = store or WIDGET_BUTTONS
     local function current()
-        local list = Actions.buttons(hasLight())
+        local list = store.list()
         return list, list[index]
     end
     local function save(list)
-        Actions.saveButtons(list)
+        store.save(list)
         main.changed = true
         main:refresh()
     end
@@ -274,7 +305,7 @@ local function editButton(main, index)
                 if index > 1 then pills[#pills + 1] = { label = _("Earlier"), icon = "chevron-left", kind = "outline", action = { kind = "move", delta = -1 } } end
                 if index < #list then pills[#pills + 1] = { label = _("Later"), icon = "chevron-right", kind = "outline", action = { kind = "move", delta = 1 } } end
                 return {
-                    SheetUI.titleRow(w, T(_("Button %1"), index), _("Quick settings")),
+                    SheetUI.titleRow(w, T(_("Button %1"), index), store.name()),
                     hstack({ w = w, h = px(72) }, { flex(0), buttonGlyph(b, 52), space(px(14), 1),
                         text(Actions.buttonLabel(b), { s = 16, b = true, data = true }), flex(0) }),
                     MenuUI.group(w, {
@@ -295,7 +326,7 @@ local function editButton(main, index)
             if not b then sheet:close(); return true end
             local k = action.kind
             if k == "action" then
-                Page.pickAction{ title = T(_("Button %1"), index), current = b.action, on_select = function(id)
+                Page.pickAction{ title = T(_("Button %1"), index), current = b.action, controls = store.controls, on_select = function(id)
                     list[index].action = id
                     save(list); sheet:refresh()
                 end }
@@ -315,7 +346,7 @@ local function editButton(main, index)
                 }
             elseif k == "remove" then
                 table.remove(list, index)
-                if #list == 0 then Actions.resetButtons(); main.changed = true; main:refresh() else save(list) end
+                if #list == 0 then store.reset(); main.changed = true; main:refresh() else save(list) end
                 sheet:close()
             elseif k == "move" then
                 local to = index + action.delta
@@ -350,6 +381,7 @@ local USUAL = {
     link = function() return _("Its page") end, word = function() return _("The dictionary") end,
     silverfish = function() return _("Silverfish") end, goalpace = function() return _("Books finished this year") end,
     dust = function() return _("The book") end, yearago = function() return _("The book") end,
+    sync = function() return _("Sync status") end,
     streak = function() return _("Reading insights") end, heatmap = function() return _("Reading insights") end,
     week = function() return _("Reading insights") end, today = function() return _("Reading insights") end,
     records = function() return _("Reading insights") end, hours = function() return _("Reading insights") end,
@@ -362,14 +394,20 @@ local USUAL = {
     hours_total = function() return _("Reading insights") end,
     time_read = function() return _("Reading insights") end, books_pages = function() return _("Reading insights") end,
     goal_day = function() return _("Your goals in Settings") end,
+    games = function() return _("Games in Settings") end,
+    cweb = function() return require("aleph_cweb").label(_("Calibre-Web")) end,
     goal_week = function() return _("Your goals in Settings") end,
+    month_ring = function() return _("Reading insights") end,
+    olympus = function() return _("Open Olympus") end,
+    goal_pages = function() return _("Your goals in Settings") end,
     goal_month = function() return _("Your goals in Settings") end,
 }
 local function usualOf(t) return USUAL[t] and USUAL[t]() or _("Nothing") end
 
-local function buttonsBody(page, w, avail)
+local function buttonsBody(page, w, avail, store)
+    store = store or WIDGET_BUTTONS
     local iw = MenuUI.rowsIn(w)
-    local list, custom = Actions.buttons(hasLight())
+    local list, custom = store.list()
     local rows = {}
     for i, b in ipairs(list) do
         rows[#rows + 1] = MenuUI.row(iw, { icon = buttonGlyph(b, 34), label = Actions.buttonLabel(b), data = true,
@@ -377,16 +415,16 @@ local function buttonsBody(page, w, avail)
             trail = icon("pen-line", px(20), { sw = 2 }), action = { kind = "button", index = i } })
     end
     local more = {}
-    if #list < Actions.MAX_BUTTONS then
-        more[#more + 1] = MenuUI.row(iw, { icon = "plus", label = _("Add a button"), sub = T(_("Up to %1"), Actions.MAX_BUTTONS), action = { kind = "add" } })
+    if #list < store.max() then
+        more[#more + 1] = MenuUI.row(iw, { icon = "plus", label = _("Add a button"), sub = T(_("Up to %1"), store.max()), action = { kind = "add" } })
     end
     if custom then
-        more[#more + 1] = MenuUI.row(iw, { icon = "rotate-ccw", label = _("Reset"), sub = _("Wi-Fi, Light, Night, Rotate and Sync / Refresh"), action = { kind = "reset" } })
+        more[#more + 1] = MenuUI.row(iw, { icon = "rotate-ccw", label = _("Reset"), sub = store.reset_sub(), action = { kind = "reset" } })
     end
     local items = { MenuUI.group(w, rows) }
     if #more > 0 then items[#items + 1] = space(nil, px(14)); items[#items + 1] = MenuUI.group(w, more) end
     items[#items + 1] = space(nil, px(10))
-    items[#items + 1] = text(_("The buttons of the Quick settings widget. An action from KOReader or a plugin runs as its gesture does."), { s = 13, col = INK.g4, w = w, lines = 3 })
+    items[#items + 1] = text(store.note(), { s = 13, col = INK.g4, w = w, lines = 3 })
     page.count, page.index = 1, 1
     return items
 end
@@ -403,6 +441,44 @@ local function widgetsBody(page, w, avail)
             chevron = true, action = { kind = "widget", key = e.key, name = e.name, type = e.type } })
     end
     return { MenuUI.group(w, paged(page, rows, avail - px(16), px(60) + MenuUI.hair())) }
+end
+
+-- Settings > Top menu > Controls tab buttons.
+function Page.openControls(on_close)
+    Actions.forget()
+    local page = MenuPage:new{
+        name = "aleph_controls_page",
+        index = 1,
+        on_close = on_close,
+        build = function(p, sw, sh)
+            local mx = MenuUI.mx()
+            local w = sw - 2 * mx
+            local header = MenuUI.pageHeader(w, _("Controls tab"), { sub = _("Top menu") })
+            local used = header:getSize().h + px(8)
+            local avail = sh - px(6) - px(8) - used - px(48)
+            local items = { header, space(nil, px(8)) }
+            items[#items + 1] = vstack({ w = w, h = avail }, { vstack({ w = w }, buttonsBody(p, w, avail, CONTROL_BUTTONS)), flex(0) })
+            items[#items + 1] = pager(w, p)
+            return vstack({ w = sw, h = sh, pad = { px(6), mx, px(8), mx }, top = true }, items)
+        end,
+        on_action = function(p, action)
+            local k = action.kind
+            if k == "button" then editButton(p, action.index, CONTROL_BUTTONS)
+            elseif k == "add" then
+                Page.pickAction{ title = _("New button"), controls = true, on_select = function(id)
+                    local list = CONTROL_BUTTONS.list()
+                    list[#list + 1] = { action = id }
+                    CONTROL_BUTTONS.save(list)
+                    p:refresh()
+                end }
+            elseif k == "reset" then
+                CONTROL_BUTTONS.reset(); p:refresh()
+            end
+            return true
+        end,
+    }
+    UIManager:show(page, "ui")
+    return page
 end
 
 function Page.open(browser)

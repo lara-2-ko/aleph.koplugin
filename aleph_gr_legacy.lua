@@ -8,7 +8,6 @@
 local _  = require("aleph_gettext") -- Aleph: Aleph's translations
 local T  = require("ffi/util").template
 local logger        = require("logger")
-local http          = require("socket.http")
 local ltn12         = require("ltn12")
 local json          = require("json")
 local NetworkMgr    = require("ui/network/manager")
@@ -63,6 +62,22 @@ local function encode_form(data)
     table.insert(parts, urlencode(tostring(k)) .. "=" .. urlencode(tostring(v)))
   end
   return table.concat(parts, "&")
+end
+
+-- 1.3.959: the session cookie goes only to Goodreads over HTTPS: a redirect
+-- to another site, or back to plain HTTP, is not followed.
+function GoodreadsApiLegacy.isGoodreadsUrl(url)
+  if type(url) ~= "string" then return false end
+  if url:find("[%c\\]") then return false end          -- controls, backslashes
+  local scheme, rest = url:match("^(%a[%w+.-]*)://(.*)$")
+  if not scheme or scheme:lower() ~= "https" then return false end
+  local authority = rest:match("^([^/?#]*)")
+  if authority == "" or authority:find("[@%s]") then return false end   -- no user name part
+  local host, port = authority:match("^([^:]+):?(%d*)$")
+  if not host then return false end
+  if port ~= "" and port ~= "443" then return false end
+  host = host:lower()
+  return host == "www.goodreads.com" or host == "goodreads.com"
 end
 
 local function absolute_url(url)
@@ -268,6 +283,11 @@ end
 
 function GoodreadsApiLegacy:_request(method, url, body, extra_headers, opts)
   opts = opts or {}
+  -- 1.3.963: the first address too: the cookie goes to Goodreads only.
+  if not GoodreadsApiLegacy.isGoodreadsUrl(url) then
+    logger.warn("Goodreads: request to another address refused")
+    return nil, nil, nil
+  end
   if not NetworkMgr:isConnected() then return nil, nil, nil end
 
   local cookie = GoodreadsApiLegacy.sanitizeCookie(
@@ -310,7 +330,7 @@ function GoodreadsApiLegacy:_request(method, url, body, extra_headers, opts)
   }
 
   logger.info("Goodreads: " .. method .. " " .. url)
-  local _, code, resp_headers, _ = http.request(request_params)
+  local _, code, resp_headers, _ = require("aleph_https").request(request_params)
   socketutil:reset_timeout()
 
   local response_body = table.concat(sink)
@@ -358,7 +378,12 @@ function GoodreadsApiLegacy:_request(method, url, body, extra_headers, opts)
         local hop_cookie = opts._cookie_override or cookie
         next_opts._cookie_override = merge_set_cookie(hop_cookie, set_cookie)
       end
-      return self:_request("GET", absolute_url(loc), nil, extra_headers, next_opts)
+      local target = absolute_url(loc)
+      if not GoodreadsApiLegacy.isGoodreadsUrl(target) then
+        logger.warn("Goodreads: redirect to another site not followed")
+        return code_num, response_body, resp_headers
+      end
+      return self:_request("GET", target, nil, extra_headers, next_opts)
     end
   end
 
@@ -613,7 +638,7 @@ function GoodreadsApiLegacy:get_review_state(book_id)
     status         = parsed.shelf and STATUS_BY_SHELF[parsed.shelf] or nil,
     rating         = parsed.rating or 0,
     review_id      = parsed.review_id,
-    session_count  = parsed.session_count or 0,
+    session_count  = parsed.session_count,
     review_text    = parsed.review_text or "",
     notes          = parsed.notes or "",
   }
@@ -679,12 +704,8 @@ function GoodreadsApiLegacy:set_status(book_id, status, rating, shelf_name)
     return result or { ok = false }
   end
 
-  if status == 1 or shelf == "read" then
-    local date_result = self:set_date_finished(book_id)
-    if date_result and date_result.ok and date_result.date_read then
-      result.date_read = date_result.date_read
-    end
-  end
+  -- Aleph: no session is created here when moving to Read. Goodreads finishes
+  -- the existing one; callers that need a dated session call set_date_finished.
 
   local rating_value = tonumber(rating) or 0
   if (status == 1 or shelf == "read") and rating_value >= 1 then
@@ -742,8 +763,12 @@ function GoodreadsApiLegacy:set_date_finished(book_id, when)
   if not parsed then
     return { ok = false, error_text = PARSE_ERROR }
   end
-  if (parsed.session_count or 0) > 0 then
-    logger.info("Goodreads: date finished already set, skip")
+  if parsed.session_count == nil then
+    logger.warn("Goodreads: reading session count unknown; refusing to add a session")
+    return { ok = false, error_text = "reading_session_count_unknown" }
+  end
+  if parsed.session_count > 0 then
+    logger.info("Goodreads: existing reading session found, skip")
     return { ok = true, skipped = true }
   end
 

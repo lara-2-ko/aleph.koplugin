@@ -210,7 +210,9 @@ function Send.send(gr, Api, book, link, payload)
         -- day is sent instead. That date is added only
         -- when the book has no reading on Goodreads yet.
         result = backend:_add_to_shelf(id, "read", "")
-        if result and result.ok then
+        -- Not for a book on Currently Reading: its session (with the start
+        -- date) is finished by Goodreads itself, and another one is a duplicate.
+        if result and result.ok and state and state.shelf ~= "currently-reading" then
             local when = payload.date or os.date("*t")
             try(function() backend:set_date_finished(id, when) end)
         end

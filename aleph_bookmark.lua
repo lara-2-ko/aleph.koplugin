@@ -31,7 +31,9 @@ local function iconFor(text, arrows)
     if text == arrows.last then return "chevrons-right", true end
     local by_text = {
         [_("Reset text")] = "rotate-ccw", [_("Edit text")] = "pen-line", [_("Remove bookmark")] = "trash",
-        [_("Add note")] = "quote", [_("Edit note")] = "quote", [_("Go to bookmark")] = "bookmark", [_("Close")] = "x",
+        [_("Add note")] = "pen-line", [_("Edit note")] = "pen-line", [_("Go to bookmark")] = "bookmark", [_("Close")] = "x",
+        -- 1.3.79: the note's own buttons.
+        [_("Delete note")] = "trash", [_("Delete highlight")] = "trash", [_("Highlight menu")] = "highlighter",
     }
     return by_text[text], false
 end
@@ -67,6 +69,15 @@ function Details.restyle(self)
         local arrows = { prev = prev, next = nxt, first = first, last = last }
         local gap = px(8)
         local rows = {}
+        -- 1.3.87: the note pop-up's four buttons in one row (two rows left much
+        -- empty space, photo 25 Nov); other dialogs keep KOReader's rows.
+        if Details.isNoteViewer and Details.isNoteViewer(self) then
+            local all = {}
+            for _i, row_buttons in ipairs(layout) do
+                for _j, button in ipairs(row_buttons) do all[#all + 1] = button end
+            end
+            if #all > 0 and #all <= 4 then layout = { all } end
+        end
         for _i, row_buttons in ipairs(layout) do
             local n = #row_buttons
             if n > 0 then
@@ -74,7 +85,10 @@ function Details.restyle(self)
                 local cells = {}
                 for _j, button in ipairs(row_buttons) do
                     local name, only_icon = iconFor(button.text, arrows)
-                    cells[#cells + 1] = Cell:new{ w = cw, h = px(46), icon_name = name, show_label = name ~= nil and not only_icon, source = button, label_size = 14 }
+                    -- 1.3.79: icon over a small label, as in the highlight menu.
+                    local stacked = name ~= nil and not only_icon
+                    cells[#cells + 1] = Cell:new{ w = cw, h = stacked and px(58) or px(46), icon_name = name, show_label = name ~= nil and not only_icon,
+                        source = button, label_size = stacked and 12 or 14, icon_size = 20, stacked = stacked }
                 end
                 if #rows > 0 then table.insert(rows, BoardUI.space(nil, gap)) end
                 table.insert(rows, BoardUI.hstack({ gap = gap }, cells))
@@ -96,13 +110,35 @@ end
 
 local wanted = require("aleph_prefs").styleDialogs
 
+-- 1.3.79: the pop-up shown when a highlight with a note is tapped (ReaderHighlight:
+-- showHighlightNoteOrDialog) is a TextViewer too, but not made through
+-- showBookmarkDetails, so the restyle did not reach it (photo 25 Nov: it stayed
+-- as KOReader makes it). It is told by its buttons: "Delete note" and
+-- "Highlight menu".
+local function isNoteViewer(viewer)
+    local rows = viewer.buttons_table
+    if type(rows) ~= "table" then return false end
+    local gt = require("gettext")
+    local delete, menu = gt("Delete note"), gt("Highlight menu")
+    local has_delete, has_menu = false, false
+    for _i, row in ipairs(rows) do
+        for _j, b in ipairs(type(row) == "table" and row or {}) do
+            if type(b) == "table" and b.text == delete then has_delete = true end
+            if type(b) == "table" and b.text == menu then has_menu = true end
+        end
+    end
+    return has_delete and has_menu
+end
+Details.isNoteViewer = isNoteViewer
+
 function Details.install()
     local TextViewer = require("ui/widget/textviewer")
     if TextViewer._aleph_hooked then return end
     TextViewer._aleph_hooked = true
     local original_init = TextViewer.init
     function TextViewer:init(...)
-        if depth == 0 or self.text_type ~= "bookmark" or not wanted() then return original_init(self, ...) end
+        local details = depth > 0 and self.text_type == "bookmark"
+        if not (details or isNoteViewer(self)) or not wanted() then return original_init(self, ...) end
         require("aleph_override").fonts({ x_smallinfofont = true, smallinfont = true }, nil, original_init, self, ...)
         BoardMetrics.refresh()
         local styled, why = pcall(Details.restyle, self)

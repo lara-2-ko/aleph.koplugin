@@ -48,6 +48,12 @@ BoardData.shortWeekday = Dates.shortWeekday
 BoardData.longMonth = Dates.longMonth
 BoardData.shortMonth = Dates.shortMonth
 
+-- Aleph modification, 2026-12-05: a name's first letter, whole. :sub(1, 1) cut a
+-- Cyrillic letter (two bytes) in half, so Russian weekday initials were broken.
+function BoardData.initial(s)
+    return tostring(s or ""):match("^[%z\1-\127\194-\244][\128-\191]*") or ""
+end
+
 function BoardData.longDate(t)
     return T(_.pgettext("Date: long weekday, day, long month", "%1, %2 %3"), BoardData.longWeekday(t), tonumber(os.date("%d", t)), BoardData.longMonth(t))
 end
@@ -156,12 +162,15 @@ function BoardData.yearMinutes(now)
     local today = dayStart(now)
     -- The 52 weeks only change with the day or the statistics: kept until then.
     local daily_now = BoardData.localDaily(now)
-    if year_cache.today == today and year_cache.daily == daily_now then
+    -- 1.3.36: each column is a week from the first weekday (firstWeekday).
+    local first = BoardData.firstWeekday()
+    if year_cache.today == today and year_cache.daily == daily_now and year_cache.first == first then
         return year_cache.values, year_cache.start, year_cache.today_start
     end
     local dow = tonumber(os.date("%w", now)) -- 0 = Sunday
-    local last_saturday = today + (6 - dow) * DAY
-    local start = last_saturday - (BoardData.HEATMAP_DAYS - 1) * DAY
+    local last_wd = (first + 5) % 7           -- the week's last day: Saturday (6) or Sunday (0)
+    local week_end = today + ((last_wd - dow) % 7) * DAY
+    local start = week_end - (BoardData.HEATMAP_DAYS - 1) * DAY
     local daily = BoardData.localDaily(now)
     local values = {}
     for i = 1, BoardData.HEATMAP_DAYS do
@@ -174,7 +183,7 @@ function BoardData.yearMinutes(now)
             values[i] = math.floor(local_min + 0.5)
         end
     end
-    year_cache = { today = today, daily = daily_now, values = values, start = start + 12 * 3600, today_start = today }
+    year_cache = { today = today, daily = daily_now, values = values, start = start + 12 * 3600, today_start = today, first = first }
     return values, start + 12 * 3600, today
 end
 
@@ -189,6 +198,31 @@ function BoardData.paceDays(first, now)
     if not first then return 14 end
     local days = math.floor((dayStart(now) - dayStart(first)) / DAY + 0.5) + 1
     return math.max(1, math.min(14, days))
+end
+
+-- 1.3.951: what was read a year ago: the book read longest in the two weeks
+-- around this day last year, from this device's statistics. nil for none.
+function BoardData.yearAgo(lib, now)
+    now = now or os.time()
+    local t = os.date("*t", now)
+    local middle = os.time{ year = t.year - 1, month = t.month, day = t.day, hour = 0 }
+    local top = StatsReader.getTopBook(middle - 7 * DAY, middle + 8 * DAY)
+    if not top then return nil end
+    local book
+    for _i, b in ipairs(lib and lib.books or {}) do
+        if (top.md5 and b.md5 == top.md5) then book = b; break end
+        if not book and top.title and b.title == top.title then book = b end
+    end
+    local authors = {}
+    for name in tostring(top.authors or ""):gmatch("[^\n]+") do authors[#authors + 1] = name end
+    return {
+        book = book or { title = top.title or "?", authors = authors },
+        here = book ~= nil,
+        minutes = math.floor(top.seconds / 60 + 0.5),
+        days = top.days,
+        stopped_at = top.progress and math.floor(math.min(1, top.progress) * 100 + 0.5) or nil,
+        when = BoardData.partOfMonth(top.first_day),
+    }
 end
 
 function BoardData.forecast(book, md5, now)
@@ -214,6 +248,8 @@ function BoardData.forecast(book, md5, now)
     return {
         book = book,
         minutes_left = minutes_left,
+        -- 1.3.951: read in the last two weeks (else the day is only a guess).
+        recent = (tonumber(pace.recent_seconds) or 0) > 0,
         per_day = per_day,
         days_out = days_out,
         finish = finish,
@@ -381,6 +417,33 @@ end
 -- ------------------------------------------------------------------ decor
 -- Every page this device has turned, how many today, and since when.
 local turns_cache = { at = 0 }
+-- 1.3.99: pages read today, each page of a book counted once (the daily
+-- pages goal).
+local pages_today_cache = { at = 0 }
+function BoardData.pagesToday(now)
+    now = now or os.time()
+    local today = dateKey(now)
+    if pages_today_cache.day == today and now - pages_today_cache.at < LOCAL_TTL then return pages_today_cache.value end
+    local start = dayStart(now)
+    local r = StatsReader.getPagesSince(start, start)
+    local value = r and tonumber(r[1]) or 0
+    pages_today_cache = { at = now, day = today, value = value }
+    return value
+end
+
+-- 1.3.99: pages read since the month began (the Month ring), each page of a
+-- book counted once.
+local pages_month_cache = { at = 0 }
+function BoardData.pagesMonth(now, month_start)
+    now = now or os.time()
+    local key = dateKey(now) .. ":" .. tostring(month_start)
+    if pages_month_cache.key == key and now - pages_month_cache.at < LOCAL_TTL then return pages_month_cache.value end
+    local r = StatsReader.getPagesSince(month_start, month_start)
+    local value = r and tonumber(r[1]) or 0
+    pages_month_cache = { at = now, key = key, value = value }
+    return value
+end
+
 function BoardData.pageTurns(now)
     now = now or os.time()
     local today = dateKey(now)
@@ -524,66 +587,6 @@ function BoardData.chapterLine(book, md5)
             return math.max(1, math.floor((stops[i].pct - pos) * per_pct + 0.5))
         end,
     }
-end
-
--- "About 3 weeks to go" for a number of days, or nil when it is too far
--- off to be worth saying.
-function BoardData.etaLabel(days)
-    if not days or days ~= days or days <= 0 then return nil end
-    if days < 1.5 then return _("About a day to go") end
-    if days < 10 then return T(_("About %1 days to go"), math.floor(days + 0.5)) end
-    if days < 60 then return T(_("About %1 weeks to go"), math.floor(days / 7 + 0.5)) end
-    if days < 730 then return T(_("About %1 months to go"), math.floor(days / 30 + 0.5)) end
-    return nil
-end
-
--- When a badge was earned, in days.
-function BoardData.earnedLabel(iso, now)
-    local t = type(iso) == "string" and datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(iso)
-    if not t then return nil end
-    local days = math.floor((dayStart(now) - dayStart(t)) / DAY + 0.5)
-    if days <= 0 then return _("Earned today") end
-    if days == 1 then return _("Earned yesterday") end
-    if days < 7 then return T(_("Earned %1"), BoardData.longWeekday(t)) end
-    return T(_("Earned %1 %2"), tonumber(os.date("%d", t)), BoardData.shortMonth(t))
-end
-
--- The Next badge widget's data, from the dashboard's achievements. A server
--- too old to send them leaves the field out; one whose reader turned
--- achievements off sends null. pace gives minutes read a day, books finished
--- a day and pages an hour, for the time-to-go line.
-function BoardData.badges(body, now, pace)
-    local raw = body and body.achievements
-    if raw == nil then return { missing = true } end
-    if type(raw) ~= "table" then return { off = true } end
-    local function badge(b)
-        if type(b) ~= "table" or type(b.name) ~= "string" then return nil end
-        return {
-            key = b.key, group = b.groupKey, name = b.name, desc = type(b.description) == "string" and b.description or "",
-            rarity = b.rarity, icon = b.iconName, threshold = tonumber(b.threshold), progress = tonumber(b.currentProgress),
-            awarded_at = type(b.awardedAt) == "string" and b.awardedAt or nil,
-        }
-    end
-    local out = { earned = tonumber(raw.earned) or 0, total = tonumber(raw.total) or 0, next = badge(raw.next), latest = badge(raw.latest) }
-    if out.latest then
-        out.latest.when = BoardData.earnedLabel(out.latest.awarded_at, now)
-        local t = out.latest.awarded_at and datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(out.latest.awarded_at)
-        out.fresh = t ~= nil and now - t < DAY
-    end
-    local n = out.next
-    if n and n.threshold and n.progress and pace then
-        local left = n.threshold - n.progress
-        local per_day
-        if n.group == "hours_read" and pace.minutes_per_day and pace.minutes_per_day > 0 then
-            per_day = pace.minutes_per_day / 60
-        elseif n.group == "books_finished" and pace.books_per_day and pace.books_per_day > 0 then
-            per_day = pace.books_per_day
-        elseif n.group == "pages_read" and pace.minutes_per_day and pace.pages_per_hour and pace.pages_per_hour > 0 then
-            per_day = pace.minutes_per_day / 60 * pace.pages_per_hour
-        end
-        if per_day and left > 0 then n.eta = BoardData.etaLabel(left / per_day) end
-    end
-    return out
 end
 
 -- Books on this device that were downloaded and never opened, oldest
@@ -767,7 +770,7 @@ local function readingWeek(d, body, now)
     d.week_initials = {}
     for i = 1, 7 do
         local t = now - (7 - i) * DAY
-        d.week_initials[i] = BoardData.shortWeekday(t):sub(1, 1)
+        d.week_initials[i] = BoardData.initial(BoardData.shortWeekday(t))
     end
     d.today_min = week[7]
     d.week_min = 0
@@ -784,12 +787,16 @@ end
 -- day's minutes, this week's days with reading (from the first day of the
 -- week KOReader's statistics calendar uses, Monday unless set), and the
 -- books finished this month and this year. goal 0 or nil: off.
+-- Aleph modification, 2026-11-24 (1.3.36): the first day of the week, 1
+-- Sunday or 2 Monday: Settings > Home > Week starts on; until that is set,
+-- KOReader's statistics calendar's; Monday otherwise. The Goals widget, the
+-- Reading calendar and the year heatmap all follow it.
+function BoardData.firstWeekday()
+    return require("aleph_prefs").firstWeekday()
+end
+
 function BoardData.weekStart(now)
-    local first = 2
-    pcall(function()
-        local st = G_reader_settings:readSetting("statistics")
-        first = tonumber(type(st) == "table" and st.calendar_start_day_of_week) or 2
-    end)
+    local first = BoardData.firstWeekday()
     local wday = tonumber(os.date("%w", now)) + 1 -- 1 Sunday .. 7 Saturday
     return (wday - first) % 7                       -- days since the week began
 end
@@ -806,9 +813,10 @@ function BoardData.goals(d, body, now, today_index)
         flags[since - i + 1] = read
     end
     local initials = {}
-    for i = 1, 7 do initials[i] = BoardData.shortWeekday(now + (i - 1 - since) * 86400):sub(1, 1) end
+    for i = 1, 7 do initials[i] = BoardData.initial(BoardData.shortWeekday(now + (i - 1 - since) * 86400)) end
     d.goals = {
         day = { done = d.today_min or 0, goal = tonumber(g.dayMinutes) },
+        pages = { done = (tonumber(g.dayPages) or 0) > 0 and BoardData.pagesToday(now) or 0, goal = tonumber(g.dayPages) },
         week = { done = days, goal = tonumber(g.weekDays), flags = flags, initials = initials, today = since + 1 },
         month = { done = tonumber(g.monthDone) or 0, goal = tonumber(g.monthBooks) },
         year = { done = tonumber(g.completedBooks) or 0, goal = tonumber(g.goalBooks), year = tonumber(g.year) },
@@ -824,7 +832,7 @@ local function setFingerprint(d, body, now)
         tostring(body.generatedAt), tostring(body), tostring(d.online), tostring(d.stale), dateKey(now),
         d.light and (d.light.brightness .. "/" .. tostring(d.light.warmth)) or "-",
         d.today_min, d.week_min, d.streak.current, d.counts.device or 0,
-        d.goals and table.concat({ tostring(d.goals.day.goal), d.goals.week.done, tostring(d.goals.week.goal),
+        d.goals and table.concat({ tostring(d.goals.day.goal), d.goals.pages.done, tostring(d.goals.pages.goal), d.goals.week.done, tostring(d.goals.week.goal),
             d.goals.month.done, tostring(d.goals.month.goal), d.goals.year.done, tostring(d.goals.year.goal) }, "/") or "-",
         d.word and d.word.word or "-", d.forecast and math.floor(d.forecast.minutes_left) or "-",
         table.concat(covers, ","), tostring(G_reader_settings:isTrue("night_mode")),
@@ -837,6 +845,11 @@ local function lazyFields(d, host, body, now, lead, lead_md5)
     -- device's statistics or its files, so they are read only by a widget
     -- that draws them.
     local lazy = {
+        year_ago = function()
+            local y = BoardData.yearAgo(host.local_library, now)
+            if y and y.here and d.decorate then y.book = d.decorate(y.book) end
+            return y
+        end,
         hours = function() return BoardData.hours(now) end,
         records = function() return BoardData.records(now) end,
         -- Aleph modification, 2026-11-20: the Hours read widget.
@@ -898,7 +911,7 @@ local function lazyFields(d, host, body, now, lead, lead_md5)
             for i = 13, 0, -1 do minutes[#minutes + 1] = today - i >= 1 and (d.heatmap[today - i] or 0) or 0 end
             local r = require("aleph_more_stats").rhythm(minutes)
             r.initials = {}
-            for i = 1, 14 do r.initials[i] = BoardData.shortWeekday(now - (14 - i) * DAY):sub(1, 1) end
+            for i = 1, 14 do r.initials[i] = BoardData.initial(BoardData.shortWeekday(now - (14 - i) * DAY)) end
             return r
         end,
         projection = function()
@@ -933,23 +946,6 @@ local function lazyFields(d, host, body, now, lead, lead_md5)
             return BoardData.glyphOfTheDay(now, function(font) return require("aleph_board_art").hasFont(font) end)
         end,
         chapters = function() return BoardData.chapterLine(lead, lead_md5) end,
-        badges = function()
-            local minutes, days = 0, 0
-            local today_index = 0
-            for i = 1, BoardData.HEATMAP_DAYS do
-                if d.heatmap[i] ~= nil then today_index = i end
-            end
-            for i = math.max(1, today_index - 89), today_index do
-                minutes, days = minutes + (d.heatmap[i] or 0), days + 1
-            end
-            local raw_next = type(body.achievements) == "table" and type(body.achievements.next) == "table" and body.achievements.next or nil
-            local records = raw_next and raw_next.groupKey == "pages_read" and BoardData.records(now) or nil
-            return BoardData.badges(body, now, {
-                minutes_per_day = days > 0 and minutes / days or nil,
-                books_per_day = (d.goal.done or 0) > 0 and d.goal.done / math.max(1, d.day_of_year) or nil,
-                pages_per_hour = records and records.pages_per_hour or nil,
-            })
-        end,
         dust = function()
             local state = host.settings and host.settings.board_dust
             local skip = type(state) == "table" and state.day == dateKey(now) and tonumber(state.skip) or 0
@@ -1031,17 +1027,27 @@ function BoardData.build(host, context, now)
 
     readingWeek(d, body, now)
 
-    local year_ago = type(body.yearAgo) == "table" and body.yearAgo or nil
-    if year_ago and type(year_ago.book) == "table" then
-        d.year_ago = {
-            book = decorate(year_ago.book),
-            minutes = tonumber(year_ago.minutes) or 0,
-            days = tonumber(year_ago.days) or 0,
-            stopped_at = tonumber(year_ago.endProgress) and math.floor(tonumber(year_ago.endProgress) + 0.5) or nil,
-            when = BoardData.partOfMonth(year_ago.firstDay),
-        }
+    -- 1.3.951: A year ago and Shelf from your library, made only when a
+    -- widget on screen asks.
+    d.customShelf = function(props)
+        local lib = host.local_library
+        if not (lib and lib.query) then return nil end
+        -- Looked up once for the books as they are, not at every redraw.
+        local key = require("aleph_board_store").shelfKey(props)
+        local kept = host._custom_shelves
+        if not kept or kept.books ~= lib.books or kept.revision ~= lib.revision then
+            kept = { books = lib.books, revision = lib.revision, by = {} }
+            host._custom_shelves = kept
+        end
+        if not kept.by[key] then
+            local params = {}
+            for k, v in pairs(props.params) do params[k] = v end
+            params.sort = props.source == "series" and "series" or "title"
+            kept.by[key] = lib:query(params)
+        end
+        return decorateAll(kept.by[key])
     end
-
+    d.decorate = decorate
     d.word = BoardData.wordOfTheDay(now)
     d.light = BoardData.light()
     d.storage = BoardData.storage(host.getCurrentDownloadDir and host:getCurrentDownloadDir() or nil, now)

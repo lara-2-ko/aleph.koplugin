@@ -129,7 +129,7 @@ function GoodreadsParser.parse_review_edit(html)
     rating            = rating and tonumber(rating) or 0,
     review_id         = review_id,
     exclusive_shelves = GoodreadsParser.parse_exclusive_shelves(html),
-    session_count     = tonumber(session_count) or 0,
+    session_count     = tonumber(session_count),
     review_text       = review_text or "",
     notes             = notes or "",
   }

@@ -4,8 +4,9 @@ The decor widgets: tiles that are as much picture as information.
 
 Reading buddy (a pixel companion that reacts to your reading), Analog clock, Moon
 phase, Pages turned (an odometer), Glyph of the day, Tree rings (a ring a
-month), Chapter line (your book as a metro line), Next badge (the badge you
-are closest to) and Gathering dust (one never-opened book a day).
+month), Chapter line (your book as a metro line) and Gathering dust (one
+never-opened book a day). (1.3.38: BookOrbit's Next badge, which needed a
+server's achievements, removed.)
 
 Each follows the board's rules: a widget offers layouts from richest to most
 compact and BoardUI.pick keeps the first that fits. A layout that does not
@@ -25,7 +26,7 @@ local _ = require("aleph_gettext")
 local BoardArt = require("aleph_board_art")
 local BoardColour = require("aleph_board_colour")
 local BoardData = require("aleph_board_data")
-local BoardIcons = require("aleph_board_icons")
+require("aleph_board_icons")
 local BoardMetrics = require("aleph_board_metrics")
 local BoardUI = require("aleph_board_ui")
 
@@ -1001,221 +1002,6 @@ function Decor.chapters(ctx, w, hh)
     return pick(variants)
 end
 
--- ================================================================ next badge
-local RARITY = {
-    common = function() return _("Common") end,
-    rare = function() return _("Rare") end,
-    epic = function() return _("Epic") end,
-    legendary = function() return _("Legendary") end,
-}
-
--- The medal: rarity shows in the rim (plain, double, beaded, sunburst). A
--- badge in progress wears a progress ring; an earned one hangs on ribbons.
--- rf: the rarity's hex shades on a colour screen, nil for grays.
-local function medal(D0, b, earned, rf)
-    local cx = D0 / 2
-    local ring_w = earned and 0 or math.max(3, px(5))
-    local gap = earned and 0 or px(4)
-    local ribbon_h = earned and D0 * 0.3 or 0
-    local R = (D0 - ribbon_h) / 2 - ring_w - gap - 1
-    local cy = earned and (R + px(2) + (b.rarity == "legendary" and R * 0.1 or 0)) or D0 / 2
-    local body = {}
-    if earned then
-        local function tail(sx)
-            local x0, x1 = cx + sx * R * 0.18, cx + sx * R * 0.78
-            local y0, y1 = cy + R * 0.3, cy + R + ribbon_h
-            local wr = R * 0.34
-            return '<path d="M' .. n(x0 - wr / 2) .. ' ' .. n(y0) .. ' L' .. n(x0 + wr / 2) .. ' ' .. n(y0) .. ' L' .. n(x1 + wr / 2) .. ' ' .. n(y1)
-                .. ' L' .. n(x1) .. ' ' .. n(y1 - wr * 0.45) .. ' L' .. n(x1 - wr / 2) .. ' ' .. n(y1) .. ' Z" fill="' .. (rf and rf.ribbon or "#555555") .. '" stroke="#000000" stroke-width="'
-                .. n(math.max(1, px(1.25))) .. '" stroke-linejoin="round"/>'
-        end
-        table.insert(body, tail(-1))
-        table.insert(body, tail(1))
-    else
-        local pr = R + gap + ring_w / 2
-        local p = (b.threshold and b.threshold > 0 and b.progress) and clamp(b.progress / b.threshold, 0, 0.9999) or 0
-        table.insert(body, '<circle cx="' .. n(cx) .. '" cy="' .. n(cy) .. '" r="' .. n(pr) .. '" fill="none" stroke="' .. (rf and rf.tint or "#dddddd") .. '" stroke-width="' .. ring_w .. '"/>')
-        if p > 0.005 then
-            local a = p * 2 * math.pi
-            table.insert(body, '<path d="M' .. n(cx) .. ' ' .. n(cy - pr) .. ' A' .. n(pr) .. ' ' .. n(pr) .. ' 0 ' .. (p > 0.5 and 1 or 0) .. ' 1 '
-                .. n(cx + pr * math.sin(a)) .. ' ' .. n(cy - pr * math.cos(a)) .. '" fill="none" stroke="'
-                    .. (rf and rf.ink or "#000000") .. '" stroke-width="' .. ring_w .. '" stroke-linecap="round"/>')
-        end
-    end
-    local face, ink = earned and (rf and rf.deep or "#000000") or "#ffffff", earned and "#ffffff" or "#000000"
-    local sw = math.max(1, px(1.5))
-    if b.rarity == "legendary" then
-        local pts = {}
-        for i = 0, 31 do
-            local a, rr = i * math.pi / 16, (i % 2 == 1) and R * 0.9 or R * 1.06
-            table.insert(pts, (i == 0 and "M" or "L") .. n(cx + rr * math.sin(a)) .. " " .. n(cy - rr * math.cos(a)))
-        end
-        table.insert(body, '<path d="' .. table.concat(pts) .. 'Z" fill="' .. (rf and rf.ink or "#000000") .. '"/>')
-        table.insert(body, '<circle cx="' .. n(cx) .. '" cy="' .. n(cy) .. '" r="' .. n(R * 0.84) .. '" fill="' .. face .. '" stroke="' .. (earned and "#ffffff" or "#000000")
-            .. '" stroke-width="' .. n(sw) .. '"/>')
-    else
-        table.insert(body, '<circle cx="' .. n(cx) .. '" cy="' .. n(cy) .. '" r="' .. n(R) .. '" fill="' .. face .. '" stroke="#000000" stroke-width="' .. n(sw) .. '"/>')
-        if b.rarity == "rare" then
-            table.insert(body, '<circle cx="' .. n(cx) .. '" cy="' .. n(cy) .. '" r="' .. n(R - px(3.5)) .. '" fill="none" stroke="' .. ink .. '" stroke-width="' .. n(math.max(1, px(1))) .. '"/>')
-        elseif b.rarity == "epic" then
-            for i = 0, 19 do
-                local a, rr = i * 2 * math.pi / 20, R - px(4)
-                table.insert(body, '<circle cx="' .. n(cx + rr * math.sin(a)) .. '" cy="' .. n(cy - rr * math.cos(a)) .. '" r="' .. n(math.max(1, px(1.15))) .. '" fill="' .. ink .. '"/>')
-            end
-        end
-    end
-    local isz = R * 0.95
-    local markup = BoardIcons.markup(b.icon or "award") or BoardIcons.markup("award")
-    if markup then
-        table.insert(body, '<g transform="translate(' .. n(cx - isz / 2) .. ' ' .. n(cy - isz / 2) .. ') scale(' .. n(isz / 24) .. ')" fill="none" stroke="' .. ink
-            .. '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' .. markup .. '</g>')
-    end
-    return svg(round(D0), round(D0), table.concat(body))
-end
-
--- A badge tile is laid out from one table, `k`: ctx, data (the badges), the
--- tile (w, hh) and its inside (iw, ih), b (the badge shown), earned (it is
--- one just earned, not the next to earn) and label.
--- A badge's rarity colours, the same in every scheme.
-local function badgeRarity(k, r)
-    local ctx = k.ctx
-    if not BoardColour.on(ctx) then return nil end
-    local f = BoardColour.rarity(r)
-    return { ink = BoardColour.hex(f.ink), deep = BoardColour.hex(f.deep), tint = BoardColour.hex(f.tint), ribbon = BoardColour.hex(BoardColour.rarity("ribbon").ink) }
-end
-
-local function badgeProgress(k, s)
-    local b, earned = k.b, k.earned
-    if earned then return text(b.when or "", { s = s, col = INK.g4 }) end
-    return runs({ { t = formatCount(b.progress or 0), b = true, col = INK.black }, { t = " " .. T(_("of %1"), formatCount(b.threshold or 0)) } }, { s = s, col = INK.g4 })
-end
-
--- A tall tile: the medal beside its words, the badge earned last under them.
--- v = { with the last badge, with the rarity }.
-local function badgeTall(k, v)
-    local data, w, hh, iw, ih, b, label = k.data, k.w, k.hh, k.iw, k.ih, k.b, k.label
-local with_last = v[1] and data.latest ~= nil
-local foot_h = with_last and (math.max(1, px(0.75)) + px(10) + px(36)) or 0
-local room = ih - lh1(13) - px(12) - foot_h - (foot_h > 0 and px(10) or 0)
-local dia = math.min(round(iw * 0.44), room)
-if dia < px(90) then return skip("medal too small") end
-local tw = iw - dia - px(14)
-if tw < px(120) then return skip("no room for words") end
-local items = {
-    head(iw, label, text(T(_("%1 of %2"), data.earned, data.total), { s = 12, col = INK.g4 })),
-    space(nil, px(12)),
-    hstack({ w = iw, h = room, gap = px(14) }, {
-        medal(dia, b, false, badgeRarity(k, b.rarity)),
-        vstack({ w = tw }, {
-            v[2] and text((RARITY[b.rarity] or RARITY.common)(), { s = 12, col = INK.g4, w = tw }) or false,
-            text(b.name, { s = 16, b = true, w = tw, lines = 2, data = true }),
-            text(b.desc, { s = 13, col = INK.g4, w = tw, lines = 2, data = true }),
-            space(nil, px(8)),
-            badgeProgress(k, 13),
-            b.eta and text(b.eta, { s = 12, col = INK.g4, w = tw, lines = 2 }) or false,
-        }),
-    }),
-}
-if with_last then
-    local latest = data.latest
-    table.insert(items, flex(0))
-    table.insert(items, BoardUI.rect(iw, math.max(1, px(0.75)), INK.gc))
-    table.insert(items, space(nil, px(10)))
-    table.insert(items, hstack({ w = iw, h = px(36), gap = px(10) }, {
-        medal(px(36), latest, true, badgeRarity(k, latest.rarity)),
-        vstack({ w = iw - px(46) }, {
-            text(latest.name, { s = 13, b = true, w = iw - px(46), data = true }),
-            text(latest.when or "", { s = 12, col = INK.g4, w = iw - px(46) }),
-        }),
-    }))
-end
-return padded(w, hh, items)
-end
-
--- A wide tile: the medal at the left. v = { name size, description lines,
--- time to go, the label }.
-local function badgeWide(k, v)
-    local w, hh, iw, ih, b, earned, label = k.w, k.hh, k.iw, k.ih, k.b, k.earned, k.label
-local dia = math.min(ih, round(iw * 0.36))
-local tw = iw - dia - px(14)
-if tw < px(110) then return skip("no room for words") end
--- The badge's name steps down to 12 before it is cut.
-local name_s = BoardUI.fitSize(b.name, { s = v[1], b = true }, tw, 12)
-return padded(w, hh, {
-    hstack({ w = iw, h = ih, gap = px(14) }, {
-        medal(dia, b, earned, badgeRarity(k, b.rarity)),
-        vstack({ w = tw }, {
-            v[4] and text(label, { s = 12, col = INK.g4, w = tw }) or false,
-            text(b.name, { s = name_s, b = true, w = tw, data = true }),
-            v[2] > 0 and text(b.desc, { s = 12, col = INK.g4, w = tw, lines = v[2], data = true }) or false,
-            space(nil, px(4)),
-            badgeProgress(k, 12),
-            v[3] and not earned and b.eta and text(b.eta, { s = 12, col = INK.g4, w = tw }) or false,
-        }),
-    }),
-})
-end
-
--- Any other tile: the medal, with or without the name under it.
-local function badgeSquare(k, with_name)
-    local w, hh, iw, ih, b, earned = k.w, k.hh, k.iw, k.ih, k.b, k.earned
-local cap_h = with_name and (lh1(12) + lh1(12) + px(6)) or 0
-local dia = math.min(iw, ih - cap_h)
-if dia < px(44) and with_name then return skip("medal too small") end
-dia = math.max(1, dia)
-local name_s = BoardUI.fitSize(b.name, { s = 12, b = true }, iw, 10)
-return padded(w, hh, {
-    flex(0),
-    medal(dia, b, earned, badgeRarity(k, b.rarity)),
-    with_name and space(nil, px(6)) or false,
-    with_name and text(b.name, { s = name_s, b = true, w = iw, align = "center", data = true }) or false,
-    with_name and hstack({ w = iw }, { flex(0), badgeProgress(k, 12), flex(0) }) or false,
-    flex(0),
-}, "center")
-end
-
-function Decor.badge(ctx, w, hh)
-    local data = ctx.d.badges or { missing = true }
-    local pad = px(12)
-    local iw, ih = w - 2 * pad, hh - 2 * pad
-    local function award() return icon("award", px(17), BoardColour.icon(ctx, 2.25)) end
-    if data.missing then
-        return emptyTile(w, hh, _("Next badge"), award, _("Badges show up here with a newer BookOrbit server."), _("Needs a newer server."))
-    end
-    if data.off then
-        return emptyTile(w, hh, _("Next badge"), award, _("Achievements are turned off in your BookOrbit settings."), _("Achievements are off."))
-    end
-    if not data.next and not data.latest then
-        return emptyTile(w, hh, _("Next badge"), award, _("Read a little and your first badge shows up here."), _("No badges yet."))
-    end
-    local tall = ih > px(150)
-    -- A badge earned in the last day is celebrated for that day; the large
-    -- tile keeps the next one in view and shows the new one underneath.
-    local earned = not data.next or (data.fresh and not tall)
-    local b = earned and data.latest or data.next
-    local label = earned and _("New badge") or _("Next badge")
-    local k = { ctx = ctx, data = data, w = w, hh = hh, iw = iw, ih = ih, b = b, earned = earned, label = label }
-    local variants = {}
-    if tall and not earned then
-        for _i, v in ipairs({ { true, true }, { true, false }, { false, true } }) do
-            table.insert(variants, function() return badgeTall(k, v) end)
-        end
-    end
-    if iw > ih * 1.4 then
-        -- Name size, description lines, time to go, the label. A short tile
-        -- (a phone's one-row widget) loses the label and the description
-        -- before the medal loses its words.
-        for _i, v in ipairs({ { 16, 2, true, true }, { 15, 1, true, true }, { 15, 1, false, true }, { 14, 1, false, true },
-                { 14, 1, false, false }, { 14, 0, true, false }, { 14, 0, false, false } }) do
-            table.insert(variants, function() return badgeWide(k, v) end)
-        end
-    end
-    for _i, with_name in ipairs({ true, false }) do
-        table.insert(variants, function() return badgeSquare(k, with_name) end)
-    end
-    return pick(variants)
-end
-
 -- ================================================================ gathering dust
 -- Dust over the cover and a cobweb across its top corner, each thread drawn
 -- dark and then light so it shows on any cover, with a small spider let
@@ -1410,10 +1196,6 @@ Decor.SIG = {
     chapters = function(ctx)
         local cs = ctx.d.chapters
         return cs and (tostring(cs.book.id) .. ":" .. cs.cur .. ":" .. tostring(cs.minutes(cs.next))) or "-"
-    end,
-    badge = function(ctx)
-        local b = ctx.d.badges or {}
-        return tostring(b.next and b.next.key) .. ":" .. tostring(b.next and b.next.progress) .. ":" .. tostring(b.latest and b.latest.key) .. ":" .. tostring(b.fresh)
     end,
     dust = function(ctx)
         local dd = ctx.d.dust or {}

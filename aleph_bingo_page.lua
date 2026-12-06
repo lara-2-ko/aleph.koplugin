@@ -1,6 +1,6 @@
--- Aleph modification, 2026-11-18: the Reading bingo card, full screen.
+-- Aleph modification, 2026-11-18: the Book bingo card, full screen.
 --[[--
-Opened from the Reading bingo widget. No card yet: a new one of 12 or 24
+Opened from the Book bingo widget. No card yet: a new one of 12 or 24
 books. A card: every square with its challenge, filled ones with the book
 (its cover when there is one), bingo lines framed heavier; a tap on a square
 opens what can be done with it:
@@ -143,7 +143,7 @@ local function build(page, sw, sh)
     local card = Bingo.card()
     local items
     if not card then
-        local header = MenuUI.pageHeader(w, _("Reading bingo"), { sub = _("No card yet") })
+        local header = MenuUI.pageHeader(w, _("Book bingo"), { sub = _("No card yet") })
         items = {
             header, space(nil, px(16)),
             text(_("A card of reading challenges: half genres, a quarter places and cultures, a quarter literary experiments. A finished book fills a square by itself when its tags or Calibre's #bingo column say which; otherwise Aleph asks. A full row or column is a bingo."),
@@ -155,7 +155,7 @@ local function build(page, sw, sh)
         }
     else
         local sub = summary(card)
-        local header = MenuUI.pageHeader(w, _("Reading bingo"), { sub = sub })
+        local header = MenuUI.pageHeader(w, _("Book bingo"), { sub = sub })
         local rule = card.size == 12 and _("A row or a column = Bingo!") or _("5 in a row = Bingo!")
         local new = MenuUI.pill(_("New card"), { kind = "outline", h = 36, s = 14, pad_x = 14, icon = "rotate-ccw", action = { kind = "new-ask" } })
         local foot = hstack({ w = w, h = px(40) }, { text(rule, { s = 13, col = INK.g4 }), flex(px(8)), new })
@@ -310,13 +310,13 @@ function BingoPage.ask(book)
                 Bingo.fill(c, index, book)
                 Bingo.save(c)
                 local p = Bingo.progress(c)
-                toast((p.in_line[index] and (_("Bingo!") .. " ") or "") .. T(_("Reading bingo: %1"), Bingo.text(c.cells[index])))
+                toast((p.in_line[index] and (_("Bingo!") .. " ") or "") .. T(_("Book bingo: %1"), Bingo.text(c.cells[index])))
                 refreshHome()
             end }
         end
     end
     if #rows == 0 then return end
-    listSheet(T(_("Does %1 fill a square?"), book.title or ""), _("Reading bingo"), rows, { label = _("Not now") })
+    listSheet(T(_("Does %1 fill a square?"), book.title or ""), _("Book bingo"), rows, { label = _("Not now") })
 end
 
 return BingoPage

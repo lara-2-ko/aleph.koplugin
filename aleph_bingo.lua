@@ -1,4 +1,4 @@
--- Aleph modification, 2026-11-18: Reading bingo.
+-- Aleph modification, 2026-11-18: Book bingo.
 --[[--
 A bingo card of reading challenges: 12 books (4 x 3) or 24 (5 x 5 with a
 free space in the middle), half genre challenges, a quarter geographical or
@@ -433,7 +433,7 @@ function Bingo.onFinished(book, opts)
         local p = Bingo.progress(card)
         UIManager:scheduleIn(1, function()
             pcall(function()
-                local msg = T(_("Reading bingo: %1"), Bingo.text(card.cells[m.index]))
+                local msg = T(_("Book bingo: %1"), Bingo.text(card.cells[m.index]))
                 if p.bingos > 0 and p.in_line[m.index] then msg = _("Bingo!") .. " " .. msg end
                 require("aleph_toast").show(msg, { icon = "grid-3x3", timeout = 4 })
             end)

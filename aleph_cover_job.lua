@@ -33,7 +33,9 @@ screen waiting for each. Both are written to crash.log.
 
 local Job = {}
 
-local POLL = 0.3
+-- 1.3.38: once a second (was 0.3): covers still arrive as they are made,
+-- with a third of the wake-ups.
+local POLL = 1
 -- How long a batch may take: this, plus this for each book in it.
 local BASE_WAIT, WAIT_EACH = 20, 15
 
@@ -106,7 +108,10 @@ function Job.start(items, listen)
     -- the books wait (tried again in half a minute) rather than push the
     -- device out of memory.
     local Mem = require("aleph_mem")
-    local ok_low, low = pcall(Mem.low, 80 * 1024)
+    -- 1.3.32: 120 MB on a small device (a Paperwhite).
+    -- 1.3.81: 140 / 190 MB: a covers process holds 90 MB or more, and it started at
+    -- 139 MB left (crash.log 25 Nov 13:33) and left 25-45 MB, with 12 s book loads.
+    local ok_low, low = pcall(Mem.low, Mem.need and Mem.need(140 * 1024, 190 * 1024) or 140 * 1024)
     if ok_low and low then
         pcall(function() require("logger").info("Aleph: covers wait, memory low:", Mem.describe()) end)
         return false, "low memory"
@@ -114,9 +119,11 @@ function Job.start(items, listen)
     local Local = require("aleph_local")
     local work = {}
     for i, it in ipairs(items) do work[i] = { path = it.path, target = it.target, th = it.th } end
-    local pid = Jobs.start(function()
+    local pid, why = Jobs.start(function()
         for _i, w in ipairs(work) do pcall(Local.extractCover, w.path, w.target, w.th) end
-    end, { name = "covers (" .. #work .. ")" })
+    end, { name = "covers (" .. #work .. ")", heavy = true })
+    -- Another heavy job (Calibre-Web's catalogue) is running: wait for it.
+    if not pid and why == "busy" then return false, "failed" end
     if not pid then
         pcall(function() require("logger").warn("Aleph: covers: the background process could not start; trying again later. Memory:",
             require("aleph_mem").describe()) end)

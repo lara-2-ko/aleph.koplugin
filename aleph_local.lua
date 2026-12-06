@@ -1,4 +1,4 @@
--- Local library adapter. Sidecars and statistics are read-only; only our cache is written.
+-- Local library adapter. Statistics are read-only; sidecars are written only to change a book's rating or status (saveSummary); the rest is our cache.
 local lfs = require("libs/libkoreader-lfs")
 local DocSettings = require("docsettings")
 local Registry = require("document/documentregistry")
@@ -50,7 +50,7 @@ local function bookGenres(props, path)
     local function add(s)
         s = util.trim(tostring(s or ""))
         local key = s:lower()
-        -- "bingo: ..." tags are for Reading bingo (aleph_bingo.lua), not genres.
+        -- "bingo: ..." tags are for Book bingo (aleph_bingo.lua), not genres.
         if key:match("^bingo%s*:") then return end
         if s ~= "" and not seen[key] then seen[key] = true; out[#out+1] = s end
     end
@@ -208,7 +208,8 @@ function Local.writeIndexFile(file, text)
     local f, err = io.open(tmp, "wb")
     if not f then return false, err end
     local ok, werr = f:write(text)
-    f:close()
+    local closed, cerr = f:close()
+    if ok and not closed then ok, werr = false, cerr end
     if not ok then os.remove(tmp); return false, werr end
     local renamed, rerr = os.rename(tmp, file)
     if not renamed then os.remove(tmp); return false, rerr end
@@ -216,6 +217,19 @@ function Local.writeIndexFile(file, text)
 end
 
 local writer_pid, writer_again
+
+-- 1.3.73: the index is written in a background process (a copy of KOReader).
+-- With little memory left it waits: crash.log 25 Nov, the Paperwhite started
+-- one at 69 MB free as it went to sleep and KOReader was killed minutes
+-- later. The index stays marked unwritten and is tried again after a
+-- minute, up to Local.WRITE_WAITS times; then it is written anyway. (When
+-- KOReader quits there is no background process: it is written at once.)
+Local.WRITE_MIN_KB = 100 * 1024
+Local.WRITE_WAIT = 60
+Local.WRITE_WAITS = 5
+local write_waits, write_retry = 0, false
+local ack_serial, write_fails = 0, 0
+Local.WRITE_FAILS = 4
 
 -- The background writer has finished: writes again if asked to meanwhile.
 -- (Looked for once a second, so it does not linger as a finished process:
@@ -231,10 +245,10 @@ end
 
 function Local:saveIndex(opts)
     self.cache:saveSetting("books", self.books)
-    self._index_dirty = nil
     local file = self.cache.file
     if type(file) ~= "string" then
         -- Not a file of ours (a test's stand-in): its own writer.
+        self._index_dirty = nil
         if self.cache.flush then self.cache:flush() end
         return true
     end
@@ -243,20 +257,75 @@ function Local:saveIndex(opts)
         if writer_pid and not Job.finished(writer_pid) then
             -- One is being written: this one follows when it is done.
             writer_again = true
+            self._index_dirty = true
             return true
         end
+        if write_waits < Local.WRITE_WAITS and require("aleph_mem").low(Local.WRITE_MIN_KB) then
+            write_waits = write_waits + 1
+            self._index_dirty = true
+            pcall(function()
+                require("logger").info("Aleph: library index not written now, memory low:",
+                    require("aleph_mem").describe(), "left; try", write_waits, "of", Local.WRITE_WAITS)
+            end)
+            if not write_retry then
+                write_retry = true
+                require("ui/uimanager"):scheduleIn(Local.WRITE_WAIT, function()
+                    write_retry = false
+                    Local.flushIfDirty()
+                end)
+            end
+            return true
+        end
+        write_waits = 0
         local data = self.cache.data
+        -- 1.3.963: the writer says it is done by writing an acknowledgment
+        -- with its own number after the index is in place; what was changed
+        -- meanwhile (a later generation) stays unwritten, and a failure is
+        -- tried again a few times, not taken for success.
+        ack_serial = ack_serial + 1
+        local op = os.time() .. "-" .. ack_serial .. "-" .. math.random(1000000)
+        local ack_file = file .. ".ack"
+        os.remove(ack_file)
+        local gen = self._gen or 0
         local pid = Job.start(function()
-            Local.writeIndexFile(file, Local.indexText(data))
+            if Local.writeIndexFile(file, Local.indexText(data)) then
+                local h = io.open(ack_file, "wb")
+                if h then h:write(op); h:close() end
+            end
         end)
         if pid then
             writer_pid = pid
-            Job.watch(pid, { on_done = function() written(pid) end })
+            self._index_dirty = true
+            Job.watch(pid, { on_done = function()
+                local h = io.open(ack_file, "rb")
+                local said = h and h:read("*a")
+                if h then h:close() end
+                os.remove(ack_file)
+                if said == op then
+                    write_fails = 0
+                    if (self._gen or 0) > gen then writer_again = true end   -- one successor write
+                    self._index_dirty = writer_again and true or nil
+                else
+                    self._index_dirty = true
+                    write_fails = write_fails + 1
+                    pcall(function() require("logger").warn("Aleph: library index not written (no acknowledgment), try", write_fails) end)
+                    if write_fails < Local.WRITE_FAILS and not write_retry then
+                        write_retry = true
+                        require("ui/uimanager"):scheduleIn(Local.WRITE_WAIT * write_fails, function()
+                            write_retry = false
+                            Local.flushIfDirty()
+                        end)
+                    end
+                end
+                written(pid)
+            end })
             return true
         end
     end
     local ok, err = Local.writeIndexFile(file, Local.indexText(self.cache.data))
-    if not ok then
+    if ok then
+        self._index_dirty = nil
+    else
         self._index_dirty = true
         require("aleph_try").report("aleph_local.lua saveIndex", err)
     end
@@ -264,6 +333,7 @@ function Local:saveIndex(opts)
 end
 function Local:markDirty()
     self.cache:saveSetting("books", self.books)
+    self._gen = (self._gen or 0) + 1
     self._index_dirty = true
 end
 function Local.flushIfDirty()
@@ -285,7 +355,13 @@ end
 -- scanned more than Local.SCAN_EVERY seconds ago, or a library folder
 -- changed since. In between, the book that closes is read again by itself
 -- (Local.refreshClosing), so Home is right without a scan.
-Local.SCAN_EVERY = 600
+-- 1.3.97: 600 -> 3600. Each scan reads every book's sidecar (about 20 a
+-- second, ~18 s of busy screen for 360 books); what changes between scans is
+-- already caught: a book that closes is read again by itself, downloads and
+-- Aleph sync start a scan of their own, and a change in a library folder's
+-- own time starts one at once. Only the hourly backstop for files put deep in
+-- a sub-folder is slower.
+Local.SCAN_EVERY = 3600
 function Local:scanDue(now)
     now = now or os.time()
     if not self.scanned_at then return true end
@@ -406,7 +482,7 @@ end
 -- read: whether to open the book's OPF (Settings > Library > Extra
 -- filters); without it, only what is known already is used.
 function Local:extraFilters()
-    return type(self.settings) == "table" and self.settings.extra_filters == true
+    return type(self.settings) == "table" and (self.settings.extra_filters == true or self.settings.library_dates == true)
 end
 
 function Local.fillOpf(book, path, koreader_pages, read)
@@ -439,18 +515,49 @@ Local.sidecarStamp = sidecarStamp
 
 -- What a scan compares to tell whether the board needs drawing again.
 local function sameBook(a, b)
-    return a.title == b.title and a.readStatus == b.readStatus and a.progressPercentage == b.progressPercentage
+    return a.title == b.title and a.readStatus == b.readStatus and a.mark == b.mark and a.progressPercentage == b.progressPercentage
         and a.rating == b.rating and a.last_open == b.last_open and #(a.highlights or {}) == #(b.highlights or {})
         and a.series == b.series and a.seriesIndex == b.seriesIndex
+        and #(a.genres or {}) == #(b.genres or {})
 end
 Local.sameBook = sameBook
+
+-- 1.3.923: entries made before this, from an EPUB's OPF, had no description or
+-- tags; those lacking either are read again, once.
+-- 1.3.933: those whose title names another book than the file name does (the
+-- title of a file since replaced) are read once more too.
+local PROPS_VERSION = 3
+
+local function otherTitle(path, title, authors)
+    if type(authors) == "table" then authors = table.concat(authors, "\n") end
+    return require("aleph_repair").holdsOther(path, title, authors)
+end
+
+-- 1.3.933: a saved title that contradicts the file name gives way to the
+-- file's own details, when those agree with the name. A file replaced over an
+-- older one kept the older book's title in its sidecar.
+local function fileDetails(path, props)
+    if not (props and otherTitle(path, props.title, props.authors)) then return props end
+    local ok, opf = pcall(function() local Pages = require("aleph_pages"); return Pages.propsFromOpf(Pages.epubOpf(path)) end)
+    if not (ok and opf and opf.authors) or otherTitle(path, opf.title, opf.authors) then return props end
+    local out = {}
+    for k, v in pairs(props) do out[k] = v end
+    for _i, k in ipairs({ "title", "authors", "language", "description", "keywords", "series", "series_index", "identifiers" }) do
+        out[k] = opf[k]
+    end
+    return out
+end
 
 function Local:readBook(path, attr, history, old)
     local open_here = self.ui and self.ui.document and self.ui.document.file == path
     -- Neither the book nor its sidecar changed since the last scan: the entry
     -- stands as it is (reading a sidecar is the slow part of a scan).
     local stamp = not open_here and sidecarStamp(path) or nil
-    if stamp and old and old.sidecar == stamp and old.modified == attr.modification and old.size == attr.size then
+    local epub = path:lower():match("%.epub$") ~= nil
+    local stale = epub and old ~= nil and (
+        ((old.dv or 1) < 2 and (blank((old.props or {}).description) or blank((old.props or {}).keywords)))
+        or ((old.dv or 1) < PROPS_VERSION and otherTitle(path, old.title, old.authors)))
+    if not stale and stamp and old and old.sidecar == stamp and old.modified == attr.modification and old.size == attr.size then
         old.last_open = history[path] or 0
         old.lastReadAt = iso(history[path])
         -- Entries from before the page count and release year were kept:
@@ -464,14 +571,38 @@ function Local:readBook(path, attr, history, old)
     local ds = open_here and self.ui.doc_settings or DocSettings:open(path)
     local props = ds:readSetting("doc_props")
     local cached = old and old.modified == attr.modification and old.size == attr.size
-    if not props or blank(props.title) then
+    local untitled = not props or blank(props.title)
+    -- 1.3.923: an EPUB whose stored details lack a description or tags (stored
+    -- from an older file, since replaced) has the gaps filled from its OPF.
+    if untitled or (epub and (blank(props.description) or blank(props.keywords))) then
         -- No title stored (a book never opened, or one whose file has none):
         -- the cached entry's, or what KOReader's book information has.
-        local fallback = cached and old.props or nil
+        local fallback = cached and not stale and old.props or nil
         if not fallback then
-            local Info = require("apps/filemanager/filemanagerbookinfo")
-            local ok, got = pcall(Info.getDocProps, {ui = self.ui or {}}, path)
-            fallback = ok and got or nil
+            -- 1.3.78 (diagnostic, crash.log 25 Nov 13:06: the scan opens books
+            -- here, about one a second): why this book is opened, five times a session.
+            Local._props_opened = (Local._props_opened or 0) + 1
+            if Local._props_opened <= 5 or Local._props_opened % 50 == 0 then
+                pcall(function() require("logger").info("Aleph: scan opens a book for its details (" .. Local._props_opened .. "):",
+                    path, "- earlier entry:", old and "yes" or "no", "- sidecar:", tostring(stamp), "was", old and tostring(old.sidecar) or "-",
+                    "- file changed:", tostring(old and (old.modified ~= attr.modification or old.size ~= attr.size))) end)
+            end
+            -- 1.3.79: an EPUB's details are read from its OPF (milliseconds), not by
+            -- opening the book (about a second each: 400 books never finished a scan).
+            if path:lower():match("%.epub$") then
+                -- The archive library's memory is not Lua's, so Lua's collector
+                -- does not see it pile up: collected every 25 books (the scan of
+                -- 950 books took KOReader from 91 to 285 MB, crash.log 25 Nov 13:32).
+                Local._opf_reads = (Local._opf_reads or 0) + 1
+                if Local._opf_reads % 25 == 0 then collectgarbage() end
+                local okp, opf = pcall(function() return require("aleph_pages").propsFromOpf(require("aleph_pages").epubOpf(path)) end)
+                if okp and opf then fallback = opf end
+            end
+            if not fallback and untitled then
+                local Info = require("apps/filemanager/filemanagerbookinfo")
+                local ok, got = pcall(Info.getDocProps, {ui = self.ui or {}}, path)
+                fallback = ok and got or nil
+            end
         end
         if fallback then
             local merged = {}
@@ -481,6 +612,7 @@ function Local:readBook(path, attr, history, old)
         end
     end
     props = props or {}
+    if epub then props = fileDetails(path, props) end
     -- A comic's ComicInfo.xml, read once per file.
     local ext = (path:match("%.([^%.]+)$") or ""):lower()
     local comic = nil
@@ -502,15 +634,18 @@ function Local:readBook(path, attr, history, old)
     elseif status == "new" then status = "unread"
     elseif status == "reading" or progress > 0 then status = "reading"
     else status = "unread" end
+    local mark = Local.markOf(summary, status)
     local book = { id = path, path = path, title = props.title or path:match("([^/]+)$"),
         authors = names(props.authors), series = props.series, seriesIndex = tonumber(props.series_index),
         props = props, comic = comic, modified = attr.modification, size = attr.size,
         added = old and old.added or os.time(), last_open = history[path] or 0,
         lastReadAt = iso(history[path]), progressPercentage = math.max(0, math.min(100, progress * 100)),
         readStatus = status, rating = Local.ratingOf(summary),
-        finishedOn = status == "read" and summary.modified or nil,
+        mark = mark,
+        finishedOn = (status == "read" and summary.modified) or (mark == "rereading" and summary.aleph_finished) or nil,
         format = (path:match("%.([^%.]+)$") or ""):upper(),
-        md5 = ds:readSetting("partial_md5_checksum"), highlights = {}, sidecar = stamp }
+        md5 = ds:readSetting("partial_md5_checksum"), highlights = {}, sidecar = stamp,
+        dv = PROPS_VERSION, _refreshed = stale or nil }
     local koreader_pages = tonumber(ds:readSetting("doc_pages"))
     if cached and old.opf ~= nil then book.opf = old.opf end
     Local.fillOpf(book, path, koreader_pages, self:extraFilters())
@@ -537,16 +672,32 @@ function Local:readBook(path, attr, history, old)
     return book
 end
 
--- Coroutine yields after every directory entry/book, keeping scans cancellable.
--- Build a new index and commit only when the complete scan succeeds.
+-- Aleph modification, 2026-12-05 (1.3.955): a long scan saves and shows what
+-- it has found as it goes (it kept nothing until the end, so one closed part
+-- way started over): first after SHOW_AFTER seconds, then every SHOW_EVERY,
+-- and when it is stopped. Books are only added or brought up to date then;
+-- those gone are taken out when the whole scan is done.
+Local.SHOW_AFTER = 15
+Local.SHOW_EVERY = 60
+
+-- 1.3.960: real time, not the processor's: a slow storage read (waiting, not
+-- computing) counted as nothing, so the screen could wait for seconds.
+function Local.nowMs()
+    local ok, t = pcall(function() local time = require("ui/time"); return time.to_ms(time.now()) end)
+    return ok and tonumber(t) or math.floor(os.clock() * 1000)
+end
+
+-- Coroutine yields after about 100 ms of real time, keeping scans cancellable.
+-- The books gone are dropped only when the complete scan succeeds.
 function Local:scanCoroutine()
     return coroutine.create(function()
+        pcall(function() require("aleph_mem").mark("library scan") end)
         local history, old, seen, result = {}, {}, {}, {}
         local before = {}
         local added = false
         for _i, b in ipairs(self.books) do
             old[b.path] = b
-            before[b.path] = { title = b.title, readStatus = b.readStatus, progressPercentage = b.progressPercentage,
+            before[b.path] = { genres = b.genres, title = b.title, readStatus = b.readStatus, progressPercentage = b.progressPercentage,
                 rating = b.rating, last_open = b.last_open, highlights = b.highlights, series = b.series, seriesIndex = b.seriesIndex }
         end
         -- changed: the board must be drawn again; dirty: the index file must
@@ -556,11 +707,31 @@ function Local:scanCoroutine()
         self.errors = {}
         -- Yield to the UI only after ~100 ms of work. Yielding after every entry
         -- cost a 10 ms timer round trip per file, which dominated large scans.
-        local slice = os.clock()
+        local slice = Local.nowMs()
+        -- 1.3.955: new or changed files read since the last save.
+        local unsaved, since, gap = 0, os.time(), Local.SHOW_AFTER
+        local function keep(now)
+            if unsaved == 0 or not (now or os.time() - since >= gap) then return end
+            local list, have = {}, {}
+            for _i, b in ipairs(result) do list[#list + 1] = b; have[b.path] = true end
+            for _i, b in ipairs(self.books) do
+                if not have[b.path] then list[#list + 1] = b end
+            end
+            sortByKey(list, lowerTitle)
+            self.books = list
+            self:touch()
+            self:saveIndex()
+            unsaved, since, gap = 0, os.time(), Local.SHOW_EVERY
+            self.partial_saves = (self.partial_saves or 0) + 1
+            pcall(function() require("logger").info("Aleph: library scan so far:", #result, "files read,", #list, "books saved") end)
+        end
+        -- For a scan stopped part way (the library closed): what it has is kept.
+        self.keepScan = function() keep(true) end
         local function tick()
-            if os.clock() - slice >= 0.1 then
+            if Local.nowMs() - slice >= 100 then
+                keep()
                 coroutine.yield(#result)
-                slice = os.clock()
+                slice = Local.nowMs()
             end
         end
         local function add(path)
@@ -573,6 +744,8 @@ function Local:scanCoroutine()
                     result[#result+1] = book
                     if not changed and not (before[path] and sameBook(before[path], book)) then changed = true end
                     if not old[path] then added = true end
+                    local was_read = old[path]
+                    if not was_read or was_read.modified ~= book.modified or was_read.size ~= book.size then unsaved = unsaved + 1 end
                     if not old[path] or (book ~= old[path] and book.sidecar ~= old[path].sidecar) then dirty = true end
                     -- An entry read again keeps the cover found for the same file.
                     local was = old[path]
@@ -591,14 +764,27 @@ function Local:scanCoroutine()
         local function walk(dir)
             local ok, iter, obj = pcall(lfs.dir, dir)
             if not ok then error("Cannot read library folder: " .. dir) end
+            local aside = {}
             for name in iter, obj do
                 if name:sub(1,1) ~= "." and not name:match("%.sdr$") then
                     local path = dir:gsub("/$", "") .. "/" .. name
                     local mode = lfs.symlinkattributes(path, "mode")
                     if mode == "directory" then walk(path)
-                    elseif mode == "file" then add(path) end
+                    elseif mode == "file" then
+                        add(path)
+                        if name:match("%.aleph%-old$") then aside[#aside + 1] = path:sub(1, -11) end
+                    end
                 end
                 tick()
+            end
+            -- 1.3.927: a book a cut-short update left under another name
+            -- (not one being downloaded now).
+            local CW = package.loaded["aleph_cweb"]
+            for _i, path in ipairs(aside) do
+                if not (CW and CW.downloading(path)) then
+                    local ok_r, back = pcall(function() return require("aleph_safety").restoreAside(path) end)
+                    if ok_r and back then add(path) end
+                end
             end
         end
         for _i, dir in ipairs(self.settings.library_roots or {}) do walk(dir) end
@@ -609,7 +795,12 @@ function Local:scanCoroutine()
         local structural = added or #result ~= #self.books
         if #result ~= #self.books then changed = true end
         self.last_scan_changed = changed
+        self.keepScan = nil
         self.scanned_at = os.time()
+        -- 1.3.81: what the scan left behind is freed, and the memory said in crash.log.
+        collectgarbage()
+        pcall(function() require("aleph_mem").markEnd("library scan") end)
+        pcall(function() require("logger").info("Aleph: library scan done:", #result, "books;", require("aleph_mem").describe()) end)
         self.root_stamp = rootStamp(self.settings.library_roots)
         if not changed and #self.errors == 0 then
             -- Same books, same state: the index stands (already sorted) and
@@ -673,7 +864,7 @@ function Local.refreshClosing(ui)
         end
         lib.books[index] = book
         -- Aleph modification, 2026-11-18: finished as it closed: a square of
-        -- the Reading bingo card (aleph_bingo.lua).
+        -- the Book bingo card (aleph_bingo.lua).
         if book.readStatus == "read" and old.readStatus ~= "read" then
             try(function() require("aleph_bingo").onFinished(book) end)
         end
@@ -858,7 +1049,7 @@ local function authorOf(b, name)
 end
 
 -- Orders that read newest or biggest first unless `params.order` flips them.
-local DESCENDING = {recently_added = true, last_read = true, recently_read = true, progress = true}
+local DESCENDING = {recently_added = true, last_read = true, recently_read = true, progress = true, published = true}
 
 function Local:query(params)
     params = params or {}
@@ -890,6 +1081,7 @@ function Local:query(params)
         if sort == "recently_added" then return b.added
         elseif sort == "last_read" or sort == "recently_read" then return b.last_open
         elseif sort == "progress" then return b.progressPercentage
+        elseif sort == "published" then return tonumber(b.year) or 0
         elseif sort == "author" then return table.concat(b.authors or {}, ", "):lower() .. "\1" .. b.title:lower()
         elseif sort == "author_last" then
             -- By the first author's surname ("Le Guin", "King"), then the
@@ -906,7 +1098,13 @@ function Local:query(params)
     for _i, b in ipairs(out) do keys[b] = key(b) end
     table.sort(out, function(a, b)
         local x, y = keys[a], keys[b]
-        if x == y then return a.path < b.path end
+        -- 1.3.951: by year published, books with no year last either way, and
+        -- the books of one year by title.
+        if sort == "published" then
+            if x ~= y and (x == 0 or y == 0) then return y == 0 end
+            if x == y and a.title:lower() ~= b.title:lower() then return a.title:lower() < b.title:lower() end
+        end
+        if x == y then return (a.path or a.id) < (b.path or b.id) end
         if descending then return x > y end
         return x < y
     end)
@@ -1052,13 +1250,31 @@ function Local:saveSummary(book, change)
     local DocSettings = require("docsettings")
     local open = self.ui and self.ui.document and self.ui.document.file == book.path and self.ui.doc_settings
     local ds = open or DocSettings:open(book.path)
-    local summary = ds:readSetting("summary", {})
+    local original = ds:readSetting("summary", {})
+    -- 1.3.963: the change is made on a copy: the settings and the book are
+    -- touched only once the file is really saved (KOReader's flush answers
+    -- the folder it wrote to, and nothing when no write worked).
+    local function clone(t)
+        local out = {}
+        for k, v in pairs(t) do out[k] = type(v) == "table" and clone(v) or v end
+        return out
+    end
+    local summary = clone(type(original) == "table" and original or {})
     change(summary)
     ds:saveSetting("summary", summary)
-    ds:flush()
+    local flushed, result = pcall(function() return ds:flush() end)
+    if not flushed or not result then
+        ds:saveSetting("summary", original)
+        pcall(function() require("aleph_try").report("aleph_local.lua saveSummary", tostring(result)) end)
+        return original, false
+    end
     -- The file browser keeps a copy of each book's status.
     try(function() require("ui/widget/booklist").setBookInfoCacheProperty(book.path, "status", summary.status) end)
     self:touch()
+    -- 1.3.48: Aleph sync sends it (finished, the stars, the date) to the other e-reader.
+    if not open and G_reader_settings and G_reader_settings:readSetting("aleph_cloud_server") then
+        try(function() require("aleph_cloud_sync").statusChanged(book.path) end)
+    end
     return summary
 end
 
@@ -1076,7 +1292,7 @@ end
 
 function Local:setRating(book, rating)
     rating = tonumber(rating)
-    self:saveSummary(book, function(summary)
+    local _s, saved = self:saveSummary(book, function(summary)
         if not rating then
             summary.rating, summary.aleph_rating = nil, nil
         else
@@ -1085,23 +1301,42 @@ function Local:setRating(book, rating)
             summary.aleph_rating = (rating ~= whole) and rating or nil
         end
     end)
+    if saved == false then return false end
     book.rating = rating
     -- Aleph modification, 2026-11-18: the stars of a Read book, to Goodreads.
     if rating then try(function() require("aleph_gr").ratingChanged(book.path, rating) end) end
 end
 
 local STATUS_IN_SIDECAR = { unread = "new", reading = "reading", read = "complete", on_hold = "abandoned" }
--- opts.bulk: one of many set at once (no question from Reading bingo).
-function Local:setStatus(book, status, opts)
-    local summary = self:saveSummary(book, function(summary)
+-- 1.3.951: Rereading and Skimmed. KOReader has neither, so the sidecar keeps
+-- KOReader's Reading or Finished with Aleph's own word beside it
+-- (summary.aleph_status), ignored once KOReader's status no longer matches.
+local MARKS = { rereading = "reading", skimmed = "read" }
+function Local.markOf(summary, status)
+    local mark = type(summary) == "table" and summary.aleph_status or nil
+    return mark and MARKS[mark] == status and mark or nil
+end
+-- opts.bulk: one of many set at once (no question from Book bingo).
+function Local:setStatus(book, chosen, opts)
+    local mark = MARKS[chosen] and chosen or nil
+    local status = MARKS[chosen] or chosen
+    -- A book read again keeps the day it was first finished, so that it still
+    -- counts for that year.
+    local finished_before = mark == "rereading" and book.finishedOn or nil
+    local summary, saved = self:saveSummary(book, function(summary)
+        if mark == "rereading" and summary.status == "complete" then finished_before = summary.modified end
         summary.status = STATUS_IN_SIDECAR[status]
+        summary.aleph_status = mark
+        summary.aleph_finished = finished_before
         if status == "read" then summary.modified = os.date("%Y-%m-%d") end
     end)
+    if saved == false then return false end
     local was = book.readStatus
     book.readStatus = status
-    book.finishedOn = status == "read" and summary.modified or nil
+    book.mark = mark
+    book.finishedOn = (status == "read" and summary.modified) or finished_before or nil
     try(require("aleph_finished_log").update, book)
-    -- Aleph modification, 2026-11-18: a square of the Reading bingo card.
+    -- Aleph modification, 2026-11-18: a square of the Book bingo card.
     if status == "read" and was ~= "read" then
         try(function() require("aleph_bingo").onFinished(book, { no_ask = opts and opts.bulk }) end)
     end
@@ -1258,11 +1493,12 @@ end
 -- changes in place (status, progress, last opened, added, finished day):
 -- those changes do not always pass through the scan or saveSummary.
 local STATUS_NUM = { unread = 1, reading = 2, read = 3, on_hold = 4 }
+local MARK_NUM = { rereading = 5000011, skimmed = 5000023 }
 local MOD = 2147483647
 function Local.stateSignature(books)
     local h = #books % MOD
     for _i, b in ipairs(books) do
-        local v = (STATUS_NUM[b.readStatus] or 0)
+        local v = (STATUS_NUM[b.readStatus] or 0) + (MARK_NUM[b.mark] or 0)
             + (tonumber(b.last_open) or 0) % 1000003 * 5
             + math.floor((tonumber(b.progressPercentage) or 0) * 100) * 7
             + (tonumber(b.added) or 0) % 1000003 * 11
@@ -1324,6 +1560,162 @@ function Local.upNext(books, removed)
     return out
 end
 
+-- Aleph modification, 2026-11-24 (1.3.43): Continue reading with the other
+-- e-reader's reading (Aleph sync's files, aleph_cloud_sync.lua Cloud.others):
+-- a book here that was read later on the other e-reader takes that time
+-- (and its place, when this copy has not caught up: copies laid out
+-- differently), and a book not started here but read there lately joins
+-- the list. The same book is matched as Aleph sync matches it (Calibre's
+-- UUID, the Goodreads id, the MD5), so it is never there twice. A book
+-- changed so is a copy of the library's entry (elsewhere = the other
+-- e-reader's name).
+local OTHERS_DAYS = 60
+local function cloudModule()
+    if not G_reader_settings or not G_reader_settings:readSetting("aleph_cloud_server") then return nil end
+    local ok, Cloud = pcall(require, "aleph_cloud_sync")
+    return ok and type(Cloud) == "table" and Cloud.others and Cloud or nil
+end
+function Local.othersVersion()
+    local Cloud = cloudModule()
+    return Cloud and Cloud.othersVersion() or 0
+end
+function Local:withOtherDevices(reading)
+    local Cloud = cloudModule()
+    if not Cloud or next(Cloud.others()) == nil then return reading end
+    local since = os.time() - OTHERS_DAYS * 86400
+    -- 1.3.58: read there = a place there (a book at 0% there, looked at only
+    -- by Send every book's state, is not "read there": The Shining, 24 Nov),
+    -- and read lately or marked as being read. A book started there months ago
+    -- and still being read is read there (92 here, 95 there: the 60 days
+    -- counted it on one e-reader and not on the other).
+    local function readingThere(e)
+        if not e or e.status == "complete" or e.status == "abandoned" then return false end
+        if (tonumber(e.percent) or 0) <= 0.005 then return false end
+        return (tonumber(e.pos_ts) or 0) > since or e.status == "reading"
+    end
+    local function moved(b, e)
+        if not readingThere(e) or (tonumber(e.pos_ts) or 0) <= (tonumber(b.last_open) or 0) then return b end
+        local c = {}
+        for k, v in pairs(b) do c[k] = v end
+        c.last_open, c.lastReadAt, c.elsewhere = tonumber(e.pos_ts), iso(tonumber(e.pos_ts)), e.label
+        local there = (tonumber(e.percent) or 0) * 100
+        if there > (tonumber(c.progressPercentage) or 0) + 0.5 then c.progressPercentage = math.min(100, there) end
+        return c
+    end
+    local out, seen, used = {}, {}, {}
+    for _i, b in ipairs(reading) do
+        seen[b] = true
+        local e = Cloud.otherFor(b)
+        if e then used[e] = b.readStatus end
+        out[#out + 1] = moved(b, e)
+    end
+    for _i, b in ipairs(self.books) do
+        -- (1.3.50: on hold here too: read there again since.)
+        if not seen[b] and (b.readStatus == "unread" or b.readStatus == "on_hold") then
+            local e = Cloud.otherFor(b)
+            if e then used[e] = b.readStatus end
+            if readingThere(e) and (tonumber(e.percent) or 0) > 0.005 then
+                local c = moved(b, e)
+                if c ~= b then c.readStatus = "reading"; out[#out + 1] = c end
+            end
+        end
+    end
+    -- 1.3.50: books the other device is reading that are not on this one
+    -- (Iron Flame, read on the Colorsoft, not on the Paperwhite: 24 Nov): in
+    -- the list too, as Calibre-Web's book when it has an id (tapping opens
+    -- its Calibre-Web page, with Download).
+    -- 1.3.945: any entry of a book that is here, not only its newest: an
+    -- older one (the book polished since, a second copy there) was shown as
+    -- another book, with a blank cover. Nor two entries of one book not here.
+    local here_matched, known = {}, {}
+    local function note(keys) for _i, k in ipairs(keys) do known[k] = true end end
+    local function isKnown(keys)
+        for _i, k in ipairs(keys) do if known[k] then return true end end
+        return false
+    end
+    for _i, b in ipairs(self.books) do
+        local e = Cloud.otherFor(b)
+        if e then here_matched[e] = true end
+        note(Cloud.knownKeys(b))
+    end
+    local others = {}
+    for _k, e in pairs(Cloud.others()) do
+        if type(e) == "table" then others[#others + 1] = e end
+    end
+    table.sort(others, function(a, b) return (tonumber(a.pos_ts) or 0) > (tonumber(b.pos_ts) or 0) end)
+    for _i, e in ipairs(others) do
+        if not here_matched[e] and readingThere(e) and (tonumber(e.percent) or 0) > 0.005 and e.title
+                and not isKnown(Cloud.knownKeys(e)) then
+            note(Cloud.knownKeys(e))
+            local authors = {}
+            for a in tostring(e.authors or ""):gmatch("[^\n]+") do authors[#authors + 1] = a end
+            out[#out + 1] = { id = e.uuid and ("cw:" .. e.uuid) or ("other:" .. tostring(e.device) .. ":" .. tostring(e.title)),
+                title = e.title, authors = authors, readStatus = "reading", remote_only = true, elsewhere = e.label,
+                progressPercentage = math.min(100, (tonumber(e.percent) or 0) * 100), last_open = tonumber(e.pos_ts),
+                lastReadAt = iso(tonumber(e.pos_ts)), cover_checked = true, highlights = {} }
+            used[e] = "not on this device"
+        end
+    end
+    table.sort(out, function(a, b)
+        local x, y = tonumber(a.last_open) or 0, tonumber(b.last_open) or 0
+        if x ~= y then return x > y end
+        return lowerTitle(a) < lowerTitle(b)
+    end)
+    -- 1.3.48: the first ones in crash.log, with where they were read last.
+    pcall(function()
+        local parts = {}
+        for i = 1, math.min(4, #out) do
+            local b = out[i]
+            parts[#parts + 1] = tostring(b.title) .. " (" .. (b.elsewhere or "here") .. ", " .. os.date("%d %b %H:%M", tonumber(b.last_open) or 0) .. ")"
+        end
+        require("logger").info("Aleph: Continue reading:", table.concat(parts, "; "))
+        -- 1.3.50: what the other devices read in the last week and where it went.
+        local week = os.time() - 7 * 86400
+        local notes = {}
+        for _k, e in pairs(Cloud.others()) do
+            if type(e) == "table" and (tonumber(e.pos_ts) or 0) > week then
+                notes[#notes + 1] = tostring(e.title) .. " (" .. tostring(e.label) .. ", " .. os.date("%d %b %H:%M", tonumber(e.pos_ts))
+                    .. ", " .. tostring(e.status or "-") .. "): " .. (used[e] and ("here " .. tostring(used[e])) or "not matched here, or read here or finished")
+            end
+        end
+        -- 1.3.86: five examples and the count (the line was 41,000 characters long, twice a start).
+        if #notes > 0 then
+            local few = {}
+            for i = 1, math.min(5, #notes) do few[i] = notes[i] end
+            require("logger").info("Aleph: read on the other device this week:", #notes, "books; first:", table.concat(few, "; "))
+        end
+        -- 1.3.58: how the list is made up (92 and 95, 24 Nov).
+        local mine, lifted, only_there = 0, 0, 0
+        for _i, b in ipairs(out) do
+            if b.remote_only then only_there = only_there + 1 elseif b.elsewhere then lifted = lifted + 1 else mine = mine + 1 end
+        end
+        local sig = #out .. "/" .. mine .. "/" .. lifted .. "/" .. only_there
+        if Local._reading_sig ~= sig then
+            Local._reading_sig = sig
+            require("logger").info("Aleph: Also reading:", #out, "=", mine, "reading here (status or place) +", lifted,
+                "last read on the other e-reader +", only_there, "only on the other e-reader (not here)")
+        end
+    end)
+    return out
+end
+
+-- Aleph sync read the other devices' files, or the statistics were synced:
+-- Home's lists are made again.
+-- 1.3.47: Home's data itself is made again (refreshData): only redrawing
+-- kept the dashboard made before the pull (24 Nov: East of Eden, read last on
+-- the Paperwhite, not first on the Colorsoft).
+function Local.othersChanged(why)
+    if shared and shared._group_cache then shared._group_cache.dashboard = nil end
+    pcall(function()
+        local fm = require("apps/filemanager/filemanager").instance
+        local plugin = fm and (rawget(fm, "aleph") or (fm.modules and fm.modules.aleph))
+        local b = plugin and plugin.browser
+        if b and not b.closed then
+            if b.refreshData then b:refreshData(why or "other e-reader or sync") else b:updateItems() end
+        end
+    end)
+end
+
 function Local:dashboardLists()
     local cache = self._group_cache
     if not cache or cache.books ~= self.books or cache.count ~= #self.books then
@@ -1331,16 +1723,17 @@ function Local:dashboardLists()
         self._group_cache = cache
     end
     local sig = Local.stateSignature(self.books)
+    local others_v = Local.othersVersion()
     local lists = cache.dashboard
-    if lists and lists.sig == sig then return lists end
-    local reading = self:query{read_status = "reading", sort = "last_read"}
+    if lists and lists.sig == sig and lists.others_v == others_v then return lists end
+    local reading = self:withOtherDevices(self:query{read_status = "reading", sort = "last_read"})
     local highlights = {}
     for _i, b in ipairs(self.books) do
         for _i, h in ipairs(b.highlights or {}) do highlights[#highlights+1] = h end
     end
     local next_books = Local.upNext(self.books)
     lists = {
-        sig = sig, reading = reading,
+        sig = sig, others_v = others_v, reading = reading,
         unread = self:query{read_status = "unread"},
         finished = self:query{read_status = "read", sort = "last_read"},
         recent = self:query{sort = "recently_added"},
@@ -1353,12 +1746,85 @@ end
 
 -- Aleph modification, 2026-11-18: the goals of the Goals widget, as set
 -- (Settings > Profile), their defaults until then; 0 is off.
-Local.GOAL_DEFAULTS = { day_goal = 30, week_goal = 5, month_goal = 2 }
+Local.GOAL_DEFAULTS = { day_goal = 30, week_goal = 5, month_goal = 2, pages_goal = 0 }
 function Local.goalSetting(settings, key)
     local v = type(settings) == "table" and tonumber(settings[key])
     if v == nil then return Local.GOAL_DEFAULTS[key] end
     return math.max(0, math.floor(v))
 end
+
+-- 1.3.58: books finished this year on the other e-reader that this list does
+-- not count: not on this device (a book sent to one Kindle only), or here but
+-- not marked finished yet. 50 on one Kindle and 60 on the other (24 Nov) were
+-- each device counting only its own books. The same book is never counted
+-- twice (matched as Aleph sync matches it, else by title and authors).
+-- done: this device's finished-this-year books. Returns a list of the other
+-- e-reader's entries (title, done = the day).
+function Local:finishedElsewhere(done)
+    local Cloud = cloudModule()
+    if not Cloud then return {} end
+    local others = Cloud.others()
+    if next(others) == nil then return {} end
+    local year = os.date("%Y")
+    local counted, titles = {}, {}
+    local function titleOf(b) return b.title and Cloud.titleKey(b.title, b.authors) or nil end
+    for _i, b in ipairs(done) do
+        local e = Cloud.otherFor(b)
+        if e then counted[e] = true end
+        local tk = titleOf(b)
+        if tk then titles[tk] = true end
+    end
+    local out = {}
+    for _k, e in pairs(others) do
+        if type(e) == "table" and e.status == "complete" and type(e.done) == "string" and e.done:sub(1, 4) == year
+                and not counted[e] then
+            local tk = e.title and Cloud.titleKey(e.title, e.authors) or nil
+            if not (tk and titles[tk]) then
+                if tk then titles[tk] = true end
+                out[#out + 1] = e
+            end
+        end
+    end
+    table.sort(out, function(a, b) return tostring(a.done) > tostring(b.done) end)
+    -- crash.log, when the count changes.
+    pcall(function()
+        local sig = #done .. "+" .. #out
+        if Local._finished_sig ~= sig then
+            Local._finished_sig = sig
+            local names = {}
+            for i = 1, math.min(15, #out) do names[#names + 1] = tostring(out[i].title) .. " (" .. tostring(out[i].done) .. ")" end
+            require("logger").info("Aleph: finished this year:", #done, "here +", #out, "finished only on the other e-reader, as the goal counts",
+                #done + #out, #out > 0 and (": " .. table.concat(names, "; ")) or "")
+        end
+    end)
+    return out
+end
+
+-- 1.3.70: the order Discover had is kept: books still offered stay where they
+-- were, new ones go at the end (in their shuffled order).
+function Local:keepDiscoverOrder(list)
+    local function key(b) return b.id or b.path end
+    local prev = self._discover_keep
+    local out = list
+    if prev then
+        local by = {}
+        for _i, b in ipairs(list) do by[key(b)] = b end
+        out = {}
+        for _i, k in ipairs(prev) do
+            local b = by[k]
+            if b then out[#out + 1] = b; by[k] = nil end
+        end
+        for _i, b in ipairs(list) do
+            if by[key(b)] then out[#out + 1] = b end
+        end
+    end
+    local keep = {}
+    for i, b in ipairs(out) do keep[i] = key(b) end
+    self._discover_keep = keep
+    return out
+end
+-- The Shuffle button: the next dashboard picks again.
+function Local:reshuffleDiscover() self._discover_keep = nil end
 
 function Local:dashboard()
     local lists = self:dashboardLists()
@@ -1368,15 +1834,24 @@ function Local:dashboard()
     for _i, b in ipairs(finished) do
         if type(b.finishedOn) == "string" and b.finishedOn:sub(1,4) == year then done[#done+1] = b end
     end
+    -- 1.3.951: finished this year and being read again.
+    for _i, b in ipairs(reading) do
+        if b.mark == "rereading" and type(b.finishedOn) == "string" and b.finishedOn:sub(1,4) == year then done[#done+1] = b end
+    end
     -- Books finished this year and deleted since still count
     -- (aleph_finished_log.lua).
     local ok_log, removed = pcall(function() return require("aleph_finished_log").removed(self.books) end)
     for _i, b in ipairs(ok_log and removed or {}) do
         if b.finishedOn:sub(1,4) == year then done[#done+1] = b end
     end
+    -- 1.3.58: and what the other e-reader finished that is not counted here.
+    local ok_el, elsewhere = pcall(function() return self:finishedElsewhere(done) end)
+    elsewhere = ok_el and elsewhere or {}
     -- Discover: unread books, and in a series only the next one to read.
-    -- Shuffled again on every refresh, so it is not kept with the lists.
-    local random = Local.discoverable(self.books)
+    -- 1.3.70: shuffled when Home opens and when Shuffle is tapped, not on
+    -- every refresh: each refresh showed other books, whose covers then had to
+    -- be made and drawn (Home rebuilt again as each batch arrived).
+    local random = self:keepDiscoverOrder(Local.discoverable(self.books))
     local next_books = lists.next_books
     local daily = require("aleph_stats_reader").getDailySeconds(0) or {}
     local dates, longest, run, prev = {}, 0, 0, nil
@@ -1397,14 +1872,15 @@ function Local:dashboard()
     local function labels(groups) local a = {}; for _i, g in ipairs(groups) do a[#a+1]=g.name end; return a end
     return {displayName = self.settings.display_name, generatedAt = iso(os.time()),
         totalBooks = #self.books, continueReading = reading, discover = random,
-        finishedThisYear = done, readingGoal = {year=tonumber(year), goalBooks=self.settings.year_goal or 12, completedBooks=#done,
+        finishedThisYear = done, readingGoal = {year=tonumber(year), goalBooks=self.settings.year_goal or 12, completedBooks=#done + #elsewhere,
             -- Aleph modification, 2026-11-18: the day's, week's and month's
             -- goals (Settings > Profile; 0 is off) and this month's books.
-            dayMinutes = Local.goalSetting(self.settings, "day_goal"), weekDays = Local.goalSetting(self.settings, "week_goal"),
+            dayMinutes = Local.goalSetting(self.settings, "day_goal"), dayPages = Local.goalSetting(self.settings, "pages_goal"), weekDays = Local.goalSetting(self.settings, "week_goal"),
             monthBooks = Local.goalSetting(self.settings, "month_goal"),
             monthDone = (function()
                 local month, n = os.date("%Y-%m"), 0
                 for _i, b in ipairs(done) do if b.finishedOn:sub(1, 7) == month then n = n + 1 end end
+                for _i, e in ipairs(elsewhere) do if tostring(e.done):sub(1, 7) == month then n = n + 1 end end
                 return n
             end)()},
         readingStreak = {currentStreak=current, longestStreak=longest},
@@ -1462,6 +1938,10 @@ function Local:coverQuick(book)
     local key = require("ffi/sha2").md5(book.path .. ":" .. book.modified .. ":" .. book.size .. ":" .. th)
     local path = dir .. "/" .. key .. ".png"
     if lfs.attributes(path,"mode") == "file" then book.cover_path=path; return path end
+    -- Aleph modification, 2026-11-25 (1.3.75): a book that was opened for its
+    -- cover and has none is remembered (a small ".none" file beside the
+    -- thumbnail's place), so it is not opened again at every Home build.
+    if lfs.attributes(path .. ".none","mode") == "file" then return nil end
     return nil, path, th
 end
 
@@ -1472,8 +1952,10 @@ end
 -- is never taken for a cover. True when the thumbnail is there.
 function Local.extractCover(book_path, target, th)
     local bb
+    local looked = false
     local ok = pcall(function()
         bb = require("apps/filemanager/filemanagerbookinfo"):getCoverImage(nil, book_path)
+        looked = true
         if bb and bb:getHeight() > th then
             local nw = math.max(1, math.floor(bb:getWidth() * th / bb:getHeight() + 0.5))
             -- true: the full-size original is released as it is scaled.
@@ -1486,7 +1968,13 @@ function Local.extractCover(book_path, target, th)
         end
     end)
     if bb then pcall(bb.free, bb) end
-    return ok and lfs.attributes(target,"mode") == "file" or false
+    local made = ok and lfs.attributes(target,"mode") == "file" or false
+    -- The book was read and has no cover: remember it (1.3.75).
+    if ok and looked and not bb and not made then
+        local f = io.open(target .. ".none", "w")
+        if f then f:close() end
+    end
+    return made
 end
 
 -- The book's cover, made now if need be (the screen waits for it). Home

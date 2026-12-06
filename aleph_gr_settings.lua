@@ -64,6 +64,8 @@ function GoodreadsSettings:readSetting(key)
 end
 
 function GoodreadsSettings:updateSetting(key, value)
+  -- 1.3.74: a plain value that is already there is not written again.
+  if type(value) ~= "table" and self.settings:readSetting(key) == value then return end
   self.settings:saveSetting(key, value)
   self.settings:flush()
 end
@@ -316,14 +318,16 @@ function GoodreadsSettings:updateBookSetting(filename, data)
   local sidecar = self:_getDocSettings(filename)
   local current = sidecar:readSetting("goodreads") or {}
 
+  local changed = false
   for k, v in pairs(data) do
-    if v == GoodreadsSettings.UNSET then
-      current[k] = nil
-    else
-      current[k] = v
-    end
+    local new = v
+    if v == GoodreadsSettings.UNSET then new = nil end
+    -- 1.3.74: a plain value that is already there changes nothing.
+    if type(new) == "table" or current[k] ~= new then changed = true end
+    current[k] = new
   end
 
+  if not changed then return end
   sidecar:saveSetting("goodreads", current)
   sidecar:flush()
 end

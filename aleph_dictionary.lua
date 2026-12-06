@@ -122,6 +122,26 @@ function Dict.highlightNow(self, button)
     }, { __index = button })
 end
 
+-- 1.3.925: KOReader's "Add to vocabulary builder" says it worked by changing
+-- its button (its words, or greyed out). The cell drawn in its place was not
+-- painted again, so a tap seemed to do nothing. Now the pop-up is painted
+-- again and a short message says the word was added. (Removing a word asks
+-- first and changes nothing at once: no message then.)
+function Dict.vocabularyNotice(self, button)
+    return setmetatable({
+        callback = function()
+            local text, enabled = button.text, button.enabled
+            button.callback()
+            local added = button.text ~= text or (button.enabled == false and enabled ~= false)
+            require("ui/uimanager"):setDirty(self, "ui")
+            if added then
+                local _ = require("aleph_gettext")
+                require("aleph_toast").show(_("Word added to the vocabulary builder"))
+            end
+        end,
+    }, { __index = button })
+end
+
 -- Docked to the bottom of the screen, whichever word was looked up.
 local function restyleDock(self)
     if not self.is_wiki then
@@ -154,7 +174,7 @@ local function restyleButtons(self, group, inner_w, pad)
                 if ICONS[id] then
                     icon_buttons[#icon_buttons + 1] = { id = id, button = button }
                 else
-                    text_buttons[#text_buttons + 1] = button
+                    text_buttons[#text_buttons + 1] = id == "vocabulary" and Dict.vocabularyNotice(self, button) or button
                 end
             end
         end

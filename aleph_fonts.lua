@@ -94,8 +94,6 @@ function Fonts.list()
     return out
 end
 
-function Fonts._resetList() list_cache = nil end
-
 local function valid(choice)
     return type(choice) == "table" and exists(choice.file) and choice or nil
 end
