@@ -84,12 +84,12 @@ Aleph works with books and reading data on your device. No Aleph account or Book
   <tr>
     <td><img src="screenshots/book-page-next-in-series.png" alt="Next in the series" width="260"></td>
     <td><img src="screenshots/reading-status.png" alt="Rereading and Skimmed" width="260"></td>
-    <td><img src="screenshots/olympus-temple.png" alt="Olympus temple" width="260"></td>
+    <td><img src="screenshots/controls-tab.png" alt="Top menu Controls tab buttons" width="260"></td>
   </tr>
   <tr>
     <td align="center">Next in the series</td>
     <td align="center">Rereading and Skimmed</td>
-    <td align="center">Olympus temple</td>
+    <td align="center">Controls tab buttons</td>
   </tr>
 </table>
 
