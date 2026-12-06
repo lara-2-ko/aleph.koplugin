@@ -3,6 +3,7 @@
 Aleph modification, 2026-12-06 (primera versión estable desde la 1.3.0):
 
 - Solo con el «Registro de problemas» (Ajustes → Acerca de → Registro de problemas): el vigilante de repintados (`aleph_redraw_watch.lua`: `Watch.wanted`, `Watch.install`, `Watch.uninstall`, `Watch.sync`) y el cronómetro de cada cambio de página (`aleph_turn_timing.lua`: `Timing.wanted`; `Board:onPageUpdate`; `View.paintTo` en `aleph_reader_paint.lua`) funcionan únicamente con ese interruptor encendido. Apagado, no se instala ningún envoltorio de `UIManager`, no se mide nada al pasar de página y el pintado de la página va por el camino normal sin relojes. Al encender o apagar el interruptor el vigilante se pone o se quita al momento (`Watch.sync`, desde la acción `debug-log` de `aleph_settings_page.lua`); no hace falta reiniciar. Prueba nueva: test259; test101, test109 y test199 adaptadas.
+- «Poner de nuevo las estadísticas» (Herramientas → Aleph sync) ya no aparece en el menú mientras la herramienta esté apagada (`StatsSync.RESTORE_ENABLED = false`, `main.lua`).
 - La versión pasa a 1.4.0 (`_meta.lua`, cabeceras de las traducciones). Notas de la versión, wiki, capturas y enlace de Buy Me a Coffee en el repositorio.
 
 ## 1.3.971

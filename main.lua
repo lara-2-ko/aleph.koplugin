@@ -283,11 +283,16 @@ function Board:addToMainMenu(items)
             -- 1.3.75: what, when and how often Aleph syncs by itself.
             { text = _("Automatic sync: what, when, how often"),
               sub_item_table_func = function() return require("aleph_sync_options").menu() end },
-            { text = _("Put reading statistics back"),
-              enabled_func = function() return require("aleph_stats_sync").needsRestore() end,
-              callback = function() require("aleph_stats_sync").offerRestore(true) end },
         },
     }
+    -- 1.4.0: "Put reading statistics back" is off (StatsSync.RESTORE_ENABLED):
+    -- the entry only shows when the tool is on.
+    if require("aleph_stats_sync").RESTORE_ENABLED then
+        local sub = items.aleph_cloud.sub_item_table
+        sub[#sub + 1] = { text = _("Put reading statistics back"),
+            enabled_func = function() return require("aleph_stats_sync").needsRestore() end,
+            callback = function() require("aleph_stats_sync").offerRestore(true) end }
+    end
     -- In a book, where the pin badge sits (and the side its drawer opens on),
     -- right under Aleph in Tools.
     if self.ui.document then
