@@ -261,6 +261,24 @@ end
 
 -- Every page turn this device has recorded: the total, the turns since
 -- `today_start`, and when the first was. One pass over the table.
+-- 1.3.951: the book read longest from `a` to `b` (epoch seconds), with the
+-- time and days spent on it there and how far it got; false for none.
+function Session:topBook(a, b)
+    local res = self:select(
+        "SELECT p.id_book, b.md5, b.title, b.authors, SUM(MIN(p.duration, 600)),"
+            .. " COUNT(DISTINCT date(p.start_time, 'unixepoch', 'localtime')),"
+            .. " MAX(p.page * 1.0 / NULLIF(p.total_pages, 0)),"
+            .. " MIN(date(p.start_time, 'unixepoch', 'localtime'))"
+            .. " FROM page_stat_data p JOIN book b ON b.id = p.id_book"
+            .. " WHERE p.start_time >= ? AND p.start_time < ?"
+            .. " GROUP BY p.id_book ORDER BY 5 DESC LIMIT 1;",
+        { a, b })
+    if not res then return nil end
+    if not res[1] or not res[1][1] then return false end
+    return { md5 = res[2][1], title = res[3][1], authors = res[4][1], seconds = tonumber(res[5][1]) or 0,
+        days = tonumber(res[6][1]) or 0, progress = tonumber(res[7][1]), first_day = res[8][1] }
+end
+
 function Session:pageTurns(today_start)
     local res = self:select(
         "SELECT COUNT(*), COALESCE(SUM(CASE WHEN start_time >= ? THEN 1 ELSE 0 END), 0), MIN(start_time) FROM page_stat_data;",
@@ -414,6 +432,12 @@ end
 function StatsReader.getHourMinutes(since)
     return remembered("hours:" .. tostring(since), function()
         return withSession(function(session) return session:hourMinutes(since) end)
+    end)
+end
+
+function StatsReader.getTopBook(a, b)
+    return remembered("top:" .. tostring(a) .. ":" .. tostring(b), function()
+        return withSession(function(session) return session:topBook(a, b) end)
     end)
 end
 

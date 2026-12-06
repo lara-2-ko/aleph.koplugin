@@ -472,14 +472,17 @@ local function previousBody(sheet, w)
         items[#items + 1] = SheetUI.note(w, "hourglass", _("Asking. You can close this and keep reading."), { lines = 2 })
     elseif kept and kept.text and kept.text ~= "" then
         items[#items + 1] = text(kept.text, { s = 15, w = w, lines = 15, data = true })
-        if kept.known then
+        if kept.partial then
+            items[#items + 1] = SheetUI.note(w, "info", _("Only the first chapters of that book have a story on this device, so the AI model also said what it knows of the rest. It can be wrong."), { lines = 3 })
+        elseif kept.known then
             items[#items + 1] = SheetUI.note(w, "info", _("From what the AI model itself knows of that book, by its title. It can be wrong."), { lines = 2 })
         end
     elseif kept then
         items[#items + 1] = SheetUI.note(w, "info", _("The AI model did not know that book well enough to say. Use X-Ray's Story on that book itself for a summary made from its text."), { lines = 4 })
     else
         items[#items + 1] = SheetUI.note(w, "info",
-            prev.summaries and _("Written from the chapter summaries kept for that book on this device.")
+            prev.summaries and (prev.complete and _("Written from the chapter summaries kept for that book on this device.")
+                or _("Only the first chapters of that book have a story on this device, so the AI model also says what it knows of the rest. It can be wrong."))
                 or _("That book has no story kept on this device, so the AI model is asked what it knows of it by its title. Nothing of the book is sent, and the answer can be wrong."),
             { lines = 4 })
     end

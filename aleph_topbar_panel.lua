@@ -69,10 +69,10 @@ function Panel:addTile(tile, x, y, width, height, diameter)
     local outline = self.plugin:read("outline", true)
     local is_active = tile.active
     if type(is_active) == "function" then is_active = is_active() end
-    local file = self.plugin:iconPath(tile.key, tile.icon)
+    local file = tile.file or self.plugin:iconPath(tile.key, tile.icon)
     -- On, as in Aleph's quick controls: a black circle and a white
     -- icon; off, a ring. A custom icon with no white twin keeps a gray circle.
-    local white = is_active and whiteIcon(file)
+    local white = is_active and (tile.white or whiteIcon(file))
     if outline or is_active then
         self.badges[#self.badges + 1] = {
             x = cx, y = cy, r = floor(diameter / 2),

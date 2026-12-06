@@ -175,24 +175,54 @@ function Watch.wake(UIManager, now)
     end
 end
 
--- Wraps UIManager:setDirty once.
-function Watch.install(UIManager)
+-- 1.4.0: only with Settings > About > Troubleshooting log on. Nothing is
+-- wrapped while it is off (no counter, no comparison on every redraw); the
+-- switch installs it, and switching off takes the wrappers away again.
+local originals
+function Watch.wanted()
+    local ok, on = pcall(function() return require("aleph_debug").on() end)
+    return ok and on and true or false
+end
+
+-- Wraps UIManager:setDirty (and _repaint) once. `force` (tests) skips the switch.
+function Watch.install(UIManager, force)
     UIManager = UIManager or require("ui/uimanager")
     if installed or type(UIManager.setDirty) ~= "function" then return false end
+    if not force and not Watch.wanted() then return false end
     local original = UIManager.setDirty
-    UIManager.setDirty = function(self, widget, ...)
+    local wrapped_dirty = function(self, widget, ...)
         pcall(Watch.count, widget)
         return original(self, widget, ...)
     end
+    UIManager.setDirty = wrapped_dirty
+    originals = { dirty = original, wrapped_dirty = wrapped_dirty }
     if type(UIManager._repaint) == "function" then
         local repaint = UIManager._repaint
-        UIManager._repaint = function(self, ...)
+        local wrapped_repaint = function(self, ...)
             pcall(Watch.wake, self)
             return repaint(self, ...)
         end
+        UIManager._repaint = wrapped_repaint
+        originals.repaint, originals.wrapped_repaint = repaint, wrapped_repaint
     end
     installed = true
     return true
+end
+
+-- Takes the wrappers off (only if nothing else wrapped over them since).
+function Watch.uninstall(UIManager)
+    UIManager = UIManager or require("ui/uimanager")
+    if not installed or not originals then return false end
+    if UIManager.setDirty == originals.wrapped_dirty then UIManager.setDirty = originals.dirty end
+    if originals.wrapped_repaint and UIManager._repaint == originals.wrapped_repaint then UIManager._repaint = originals.repaint end
+    installed, originals = nil, nil
+    return true
+end
+
+-- After the switch changes: on installs, off takes away.
+function Watch.sync(UIManager)
+    if Watch.wanted() then return Watch.install(UIManager) end
+    return Watch.uninstall(UIManager)
 end
 
 -- For tests.

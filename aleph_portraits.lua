@@ -95,7 +95,7 @@ local function get(url)
     local body = {}
     socketutil:set_timeout(8, 20)
     local ok, code = pcall(function()
-        local https = require("ssl.https")
+        local https = require("aleph_https")
         local _r, status = https.request{
             url = url, method = "GET", sink = ltn12.sink.table(body),
             headers = { ["User-Agent"] = USER_AGENT, ["Accept"] = "*/*" },
@@ -307,15 +307,20 @@ local function lookupInBackground(name)
             f:close()
             os.rename(note .. ".part", note)
         end
-    end)
+    end, { optional = true, name = "portraits" })
     if not pid then
-        no_background = true
-        return false
+        -- 1.3.72: put off (memory short, other jobs running, quitting) is not
+        -- "no background processes here": the lookups wait for the next ask.
+        -- Before, one refusal switched the background off for the session and
+        -- every other name was looked up inside KOReader, the screen waiting
+        -- for the network.
+        return nil
     end
     job = { pid = pid, name = name, note = note, started = os.time() }
     -- Nothing else is looked up until this one is back.
     running = true
-    Job.watch(pid, { every = 0.3, timeout = LOOKUP_WAIT, on_done = lookedUp })
+    -- 1.3.38: a portrait found in the background: once a second (was 0.3).
+    Job.watch(pid, { every = 1, timeout = LOOKUP_WAIT, on_done = lookedUp })
     return true
 end
 
@@ -330,7 +335,9 @@ pump = function()
         queue, queued = {}, {}
         return finishRun()
     end
-    if lookupInBackground(name) then return end
+    local started = lookupInBackground(name)
+    if started then return end
+    if started == nil then queue, queued = {}, {}; return finishRun() end -- put off: asked again when the list shows
     record(name, lookupToFile(name))
 end
 

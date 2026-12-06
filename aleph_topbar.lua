@@ -64,6 +64,30 @@ local function send(name, ...)
     UIManager:broadcastEvent(Event:new(name, ...))
 end
 
+-- Runs an action of Settings > Top menu > Controls tab buttons that is not
+-- a control: KOReader's (its gesture), or Aleph's (Home opened for it).
+function TopBar.runAction(ui, id)
+    if type(id) ~= "string" then return end
+    if id:sub(1, 3) == "ko:" then
+        require("aleph_plugins").dispatch(ui, id:sub(4))
+        return
+    end
+    local run = require("aleph_actions").boardAction(id)
+    if not run then return end
+    local board = ui and ui.aleph
+    if not board then
+        local ok, found = pcall(function() return require("pluginloader"):getPluginInstance("aleph") end)
+        board = ok and found or nil
+    end
+    if not board or not board.onShowAleph then return end
+    board:onShowAleph()
+    local browser = board.browser
+    if browser and browser.boardRun then
+        local ok, err = pcall(browser.boardRun, browser, run)
+        if not ok then require("logger").warn("Aleph: top menu action failed:", id, err) end
+    end
+end
+
 function TopBar:controls(menu)
     local tiles, power = {}, Device:getPowerDevice()
     local frontlight, warmth = Device:hasFrontlight(), Device:hasNaturalLight()
@@ -74,14 +98,18 @@ function TopBar:controls(menu)
             menu:updateItems()
         end
     end
+    -- Aleph modification, 2026-11-21: the controls are the reader's choice
+    -- (Settings > Top menu > Controls tab buttons; aleph_actions.lua).
     local function add(key, label, active, tap, hold)
         tiles[#tiles + 1] = { key = key, icon = key, label = label, active = active, tap = tap, hold = hold }
     end
-    if Device:hasWifiToggle() then
+    local BUILT = {}
+    BUILT.wifi = function(b)
+        if not Device:hasWifiToggle() then return end
         local active = NetworkMgr:isWifiOn()
         local network = active and NetworkMgr:getCurrentNetwork()
         local label = network and network.ssid
-        if type(label) ~= "string" or label == "" then label = _("Wi-Fi") end
+        if type(label) ~= "string" or label == "" then label = b.label or _("Wi-Fi") end
         add("wifi", label, active, function()
             if NetworkMgr:isWifiOn() then NetworkMgr:toggleWifiOff(refresh, true)
             else NetworkMgr:toggleWifiOn(refresh, false, true) end
@@ -105,33 +133,75 @@ function TopBar:controls(menu)
             end)
         end)
     end
-    add("night", _("Night"), G_reader_settings:isTrue("night_mode"), function()
-        self.ui:handleEvent(Event:new("ToggleNightMode"))
-        refresh()
-    end)
-    add("rotate", _("Rotate"), false, function()
-        menu:closeMenu()
-        self.ui:handleEvent(Event:new("IterateRotation"))
-    end)
-    if frontlight then
-        add("light", _("Light"), function() return power:isFrontlightOn() end, function()
+    BUILT.night = function(b)
+        add("night", b.label or _("Night"), G_reader_settings:isTrue("night_mode"), function()
+            self.ui:handleEvent(Event:new("ToggleNightMode"))
+            refresh()
+        end)
+    end
+    BUILT.rotate = function(b)
+        add("rotate", b.label or _("Rotate"), false, function()
+            menu:closeMenu()
+            self.ui:handleEvent(Event:new("IterateRotation"))
+        end)
+    end
+    BUILT.light = function(b)
+        if not frontlight then return end
+        add("light", b.label or _.pgettext("Frontlight", "Light"), function() return power:isFrontlightOn() end, function()
             power:toggleFrontlight(refresh)
             refresh()
         end)
     end
-    add("restart", _("Restart"), false, function()
-        require("aleph_confirm").show{
-            title = _("Restart KOReader?"), text = _("Open books and settings are saved first."), ok_label = _("Restart"),
-            on_ok = function()
+    BUILT.sleep = function(b)
+        add("sleep", b.label or _("Sleep"), false, function()
+            menu:closeMenu()
+            UIManager:nextTick(function() require("aleph_plugins").dispatch(self.ui, "suspend") end)
+        end)
+    end
+    BUILT.restart = function(b)
+        add("restart", b.label or _("Restart"), false, function()
+            require("aleph_confirm").show{
+                title = _("Restart KOReader?"), text = _("Open books and settings are saved first."), ok_label = _("Restart"),
+                on_ok = function()
+                    menu:closeMenu()
+                    send("Restart")
+                end,
+            }
+        end)
+    end
+    BUILT.exit = function(b)
+        add("exit", b.label or _("Exit"), false, function()
+            menu:closeMenu()
+            send("Exit")
+        end)
+    end
+    -- Aleph's own actions that are controls already.
+    local SAME = { ["aleph:wifi"] = "wifi", ["aleph:frontlight"] = "light", ["aleph:night"] = "night", ["aleph:rotate"] = "rotate" }
+    local Actions = require("aleph_actions")
+    local BoardIcons = require("aleph_board_icons")
+    local list = Actions.controls(frontlight)
+    for n, b in ipairs(list) do
+        local control = Actions.control(b.action)
+        local key = control and control.key or SAME[b.action]
+        local at = #tiles
+        if key and BUILT[key] then
+            BUILT[key](b)
+        else
+            -- Any other action: Aleph's (on Home, opened for it) or KOReader's
+            -- and its plugins' (as their gesture runs it).
+            local id = b.action
+            add("action_" .. n, Actions.buttonLabel(b), false, function()
                 menu:closeMenu()
-                send("Restart")
-            end,
-        }
-    end)
-    add("exit", _("Exit"), false, function()
-        menu:closeMenu()
-        send("Exit")
-    end)
+                UIManager:nextTick(function() TopBar.runAction(self.ui, id) end)
+            end, function() end)
+            tiles[#tiles].file = BoardIcons.file(Actions.buttonIcon(b), "#000000", 2)
+        end
+        -- An icon chosen with the button replaces the bundled one.
+        if #tiles > at and b.icon and key then
+            tiles[#tiles].file = BoardIcons.file(b.icon, "#000000", 2)
+            tiles[#tiles].white = BoardIcons.file(b.icon, "#FFFFFF", 2)
+        end
+    end
     if not frontlight then return tiles end
 
     local show_warmth = warmth and self.show_warmth

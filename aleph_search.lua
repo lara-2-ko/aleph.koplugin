@@ -502,6 +502,7 @@ local function buildBack(strip, w, h)
     local ui = b.ui
     local here = Search.pageLabel(ui, Search.here(ui))
     local there = Search.pageLabel(ui, b.other)
+    b.shown = here
     local bar = math.max(2, px(2.5))
     local mx = px(24)
     local iw = w - 2 * mx
@@ -546,9 +547,11 @@ showBack = function(ui, other)
                 strip:close(); back_strip = nil
             end
         end,
-        -- Reading on (a tap or a page turned) puts the strip away.
-        on_outside = function(strip, ges)
-            if ges and (ges.ges == "tap" or ges.ges == "swipe") then strip:close(); back_strip = nil end
+        -- Reading on keeps the strip: only its chevron puts it away. Its
+        -- "From page … to …" follows the pages turned under it.
+        after_book = function(strip)
+            local label = Search.pageLabel(ui, Search.here(ui))
+            if label ~= strip.state.shown then strip:refresh() end
         end,
     }
     UIManager:show(back_strip)

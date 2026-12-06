@@ -137,7 +137,7 @@ local function get(url)
     local body = {}
     socketutil:set_timeout(10, 20)
     local ok, code = pcall(function()
-        local https = require("ssl.https")
+        local https = require("aleph_https")
         local _r, status = https.request{
             url = url, method = "GET", sink = ltn12.sink.table(body),
             headers = { ["User-Agent"] = "Aleph-KOReader (e-reader home screen; weather)", ["Accept"] = "application/json" },
@@ -210,7 +210,8 @@ function Weather.fetch(host, force)
         if answer then File.write(out, answer) end
     end, { optional = true, name = "weather" })
     if not pid then busy = false; return false end
-    Job.watch(pid, { every = 0.5, timeout = Weather.TIMEOUT, on_done = function()
+    -- 1.3.38: nobody waits on a forecast: looked at once a second (was 0.5).
+    Job.watch(pid, { every = 1, timeout = Weather.TIMEOUT, on_done = function()
         busy = false
         local answer = File.read(out)
         os.remove(out)

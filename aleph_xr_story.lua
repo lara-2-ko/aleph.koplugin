@@ -157,7 +157,12 @@ function Story.save(ui)
     end
     table.sort(list, function(a, b) return a.i < b.i end)
     try(function() require("util").makePath(require("aleph_xr").dir(ui)) end)
-    return require("aleph_xr").writeFile(file, { version = Story.VERSION, list = list, recap = story.recap, previous = story.previous })
+    -- 1.3.963: how many chapters the book has, so that a later book of the
+    -- series can tell whether this story covers the whole book or only the
+    -- chapters read with X-Ray.
+    local total
+    try(function() total = #Story.chapters(ui) end)
+    return require("aleph_xr").writeFile(file, { version = Story.VERSION, list = list, recap = story.recap, previous = story.previous, total = total })
 end
 
 -- --------------------------------------------------------- what to ask for
@@ -238,7 +243,16 @@ function Story.previous(ui)
             for _i, c in ipairs(data and type(data.list) == "table" and data.list or {}) do
                 if type(c.summary) == "string" and c.summary ~= "" then list[#list + 1] = { title = c.title, summary = c.summary } end
             end
-            if #list >= 3 then prev.summaries = list end
+            if #list >= 3 then
+                prev.summaries = list
+                -- 1.3.963: the summaries cover the book only when they reach
+                -- (nearly) its last chapter; the story is kept only for the
+                -- chapters read with X-Ray, often just the first ones.
+                local top = 0
+                for _i, c in ipairs(data.list) do top = math.max(top, tonumber(c.i) or 0) end
+                local total = tonumber(data.total)
+                prev.complete = total and total > 0 and top >= total * 0.85 or false
+            end
         end
     end)
     return prev
@@ -296,9 +310,15 @@ function Story.previousPrompt(book, prev)
         "You are helping a reader continue a series of books.",
         bookLine(book) .. string.format(' It is book %s of the series "%s". The book before it is %s.', tostring(prev.index), prev.series, named),
     }
-    if prev.summaries then
+    if prev.summaries and prev.complete then
         lines[#lines + 1] = "Below is what happened in each chapter of that earlier book."
         lines[#lines + 1] = "Write what happened in it in at most 250 words, its ending included, so the reader can go on with the next book. Use only what is below."
+    elseif prev.summaries then
+        -- 1.3.963: only some chapters (the first ones) are summarised below.
+        lines[#lines + 1] = "Below is what happened in only SOME chapters of that earlier book, the first ones; the book goes on after them."
+        lines[#lines + 1] = "Say what happened in the whole book in at most 250 words, its ending included, so the reader can go on with the next book."
+            .. " Use what is below for the start and what you know of the book for the rest. Do not stop where the list stops."
+            .. " If you do not know how the book goes on, say only what the list tells and that the rest is not known."
     else
         lines[#lines + 1] = "Say what happened in that earlier book in at most 250 words, its ending included, so the reader can go on with the next book."
             .. " If you do not know that book well enough to be sure, answer with an empty recap."
@@ -467,7 +487,8 @@ local function apply(ui, plan, result)
     end
     if plan.previous and type(result.previous) == "string" then
         story.previous = { title = plan.previous.title, text = result.previous, at = os.time(),
-            known = plan.previous.summaries == nil, index = plan.previous.index }
+            known = not (plan.previous.summaries and plan.previous.complete),
+            partial = (plan.previous.summaries and not plan.previous.complete) and true or nil, index = plan.previous.index }
     end
     Story.save(ui)
     return n, result.error, result.more

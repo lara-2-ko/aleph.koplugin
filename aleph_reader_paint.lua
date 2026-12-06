@@ -28,12 +28,32 @@ local function install()
     local paint = View.paintTo
     View._aleph_paint = true
     View.paintTo = function(self, bb, x, y)
+        -- 1.4.0: milliseconds per part (aleph_turn_timing.lua) only with the
+        -- Troubleshooting log on; otherwise no clock is read.
+        local Timing = package.loaded["aleph_turn_timing"]
+        local timing = Timing and Timing.wanted()
+        if not timing then
+            paint(self, bb, x, y)
+            for i = 1, #painters do
+                local p = painters[i]
+                local ok, err = pcall(p.fn, self, bb, x, y)
+                if not ok then Try.report("page painter " .. p.name, err) end
+            end
+            return
+        end
+        local t0 = Timing.clock()
         paint(self, bb, x, y)
+        local t = Timing.clock()
+        local base, parts = t - t0, {}
         for i = 1, #painters do
             local p = painters[i]
             local ok, err = pcall(p.fn, self, bb, x, y)
             if not ok then Try.report("page painter " .. p.name, err) end
+            local t2 = Timing.clock()
+            parts[i] = { p.name, t2 - t }
+            t = t2
         end
+        pcall(Timing.paintDone, base, parts)
     end
     installed = true
 end

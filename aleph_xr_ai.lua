@@ -247,7 +247,7 @@ local function post(url, headers, body)
     -- model was given up on: "no answer (wantread)".)
     socketutil:set_timeout(AI.WAIT - 30, AI.WAIT - 30)
     local ok, code = pcall(function()
-        local https = url:match("^https:") and require("ssl.https") or require("socket.http")
+        local https = require("aleph_https")
         local _r, status = https.request{
             url = url, method = "POST", headers = headers,
             source = ltn12.source.string(body), sink = ltn12.sink.table(sink),

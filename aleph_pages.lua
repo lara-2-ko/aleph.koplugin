@@ -88,28 +88,124 @@ local function readFile(path, limit)
 end
 
 -- 2. The OPF inside an EPUB, found through META-INF/container.xml.
+-- Aleph modification, 2026-11-25 (1.3.81): the archive is closed whatever
+-- happens (it was left open when a step failed), and the last answer is kept:
+-- the scan asks twice for the same book (its details, then its page count).
+-- crash.log 6ca48d76: the 950-book scan of 1.3.80 took KOReader from 91 to 285 MB.
+local last_path, last_stamp, last_xml
+-- 1.3.960: an entry bigger than this is not read into memory.
+Pages.MAX_OPF_BYTES = 4 * 1024 * 1024
+Pages.MAX_OPF_DIR = 2 * 1024 * 1024
 function Pages.epubOpf(path)
+    local stamp = (lfs.attributes(path, "modification") or 0) .. ":" .. (lfs.attributes(path, "size") or 0)
+    if last_path == path and last_stamp == stamp then return last_xml end
+    local arc
     local ok, xml = pcall(function()
         local Archiver = require("ffi/archiver")
-        local arc = Archiver.Reader:new()
+        arc = Archiver.Reader:new()
+        -- The sizes first, from the zip's directory (a huge directory, or a
+        -- huge entry, is left alone).
+        local ents, why
+        local okb, Check = pcall(require, "aleph_bookcheck")
+        if okb and (Check.entriesFor or Check.zipEntries) then ents, why = (Check.entriesFor or Check.zipEntries)(path, Pages.MAX_OPF_DIR) end
+        if not ents and why == "directory too big" then return nil end
+        local function small(name, size)
+            size = size or (ents and ents[name] and ents[name].size)
+            -- 1.3.963: a size that is not known is not taken for small.
+            return type(size) == "number" and size >= 0 and size <= Pages.MAX_OPF_BYTES
+        end
         if not arc:open(path) then return nil end
-        local container = arc:extractToMemory("META-INF/container.xml")
+        local container = small("META-INF/container.xml") and arc:extractToMemory("META-INF/container.xml")
         local opf_path = container and container:match('full%-path%s*=%s*"([^"]+)"')
         local opf
-        if opf_path then opf = arc:extractToMemory(opf_path) end
+        if opf_path and small(opf_path) then opf = arc:extractToMemory(opf_path) end
         if not opf then
             -- No container: the first .opf in the archive.
             for entry in arc:iterate() do
                 if entry.mode == "file" and entry.path:lower():match("%.opf$") then
-                    opf = arc:extractToMemory(entry.path)
+                    if small(entry.path, tonumber(entry.size)) then opf = arc:extractToMemory(entry.path) end
                     break
                 end
             end
         end
-        arc:close()
         return opf
     end)
-    return ok and xml or nil
+    if arc then pcall(arc.close, arc) end
+    xml = ok and xml or nil
+    last_path, last_stamp, last_xml = path, stamp, xml
+    return xml
+end
+
+-- A numbered XML entity (&#233; or &#xE9;) as UTF-8.
+local function codepoint(n)
+    if not n or n < 1 or n > 0x10FFFF then return nil end
+    if n < 0x80 then return string.char(n) end
+    local function cont(shift) return 0x80 + math.floor(n / shift) % 64 end
+    if n < 0x800 then return string.char(0xC0 + math.floor(n / 64), cont(1)) end
+    if n < 0x10000 then return string.char(0xE0 + math.floor(n / 4096), cont(64), cont(1)) end
+    return string.char(0xF0 + math.floor(n / 262144), cont(4096), cont(64), cont(1))
+end
+
+-- An OPF element's text as written: CDATA taken out, XML entities decoded once
+-- (a description is usually HTML, escaped), cut at 6000 bytes.
+local function elementText(v)
+    local cdata = v:match("^%s*<!%[CDATA%[(.-)%]%]>%s*$")
+    if cdata then
+        v = cdata
+    else
+        v = v:gsub("&#[xX](%x+);", function(h) return codepoint(tonumber(h, 16)) end)
+        v = v:gsub("&#(%d+);", function(d) return codepoint(tonumber(d)) end)
+        v = unescape(v)
+    end
+    v = v:gsub("^%s+", ""):gsub("%s+$", "")
+    if #v > 6000 then
+        local cut = 6000
+        while cut > 0 and (v:byte(cut + 1) or 0) >= 0x80 and (v:byte(cut + 1) or 0) < 0xC0 do cut = cut - 1 end
+        v = v:sub(1, cut)
+    end
+    return v ~= "" and v or nil
+end
+
+-- The title, authors, series, language, description and tags (keywords, one
+-- per line) in an OPF's text, or nil when it has
+-- no title. Aleph modification, 2026-11-25 (1.3.79): reading these from the
+-- EPUB's OPF takes a few milliseconds; KOReader's way (opening the book) took
+-- about a second each, and a library of 400 books never finished its first
+-- scan (crash.log 25 Nov 13:20).
+function Pages.propsFromOpf(xml)
+    if type(xml) ~= "string" or xml == "" then return nil end
+    local function clean(v)
+        v = unescape((v or ""):gsub("<[^>]*>", ""))
+        v = v:gsub("^%s+", ""):gsub("%s+$", "")
+        return v ~= "" and v or nil
+    end
+    local title = clean(xml:match("<dc:title[^>]*>(.-)</dc:title>"))
+    if not title then return nil end
+    local authors = {}
+    for body in xml:gmatch("<dc:creator[^>]*>(.-)</dc:creator>") do
+        local a = clean(body)
+        if a then authors[#authors + 1] = a end
+    end
+    local props = { title = title, authors = #authors > 0 and table.concat(authors, "\n") or nil,
+        language = clean(xml:match("<dc:language[^>]*>(.-)</dc:language>")) }
+    -- 1.3.923: the description and the tags too. Without them, every EPUB read
+    -- this way (since 1.3.79) had an empty information page.
+    local description = xml:match("<dc:description[^>]*[^/>]>(.-)</dc:description>")
+        or xml:match("<dc:description>(.-)</dc:description>")
+    props.description = description and elementText(description) or nil
+    local tags = {}
+    for body in xml:gmatch("<dc:subject[^>]*>(.-)</dc:subject>") do
+        local tag = elementText(body)
+        if tag then tags[#tags + 1] = (tag:gsub("%s*\n%s*", " ")) end
+    end
+    props.keywords = #tags > 0 and table.concat(tags, "\n") or nil
+    for tag in xml:gmatch(META_TAG) do
+        local name = tag:match('name%s*=%s*"([^"]*)"') or tag:match("name%s*=%s*'([^']*)'")
+        local content = tag:match('content%s*=%s*"([^"]*)"') or tag:match("content%s*=%s*'([^']*)'")
+        if name == "calibre:series" and content then props.series = clean(content)
+        elseif name == "calibre:series_index" and content then props.series_index = tonumber(clean(content)) end
+    end
+    return props
 end
 
 -- 3. Calibre's device file: lpath -> pages, read once per file and change.

@@ -56,4 +56,28 @@ function Prefs.styleDialogs()
     return Prefs.on("style_dialogs")
 end
 
+-- Aleph modification, 2026-11-24 (1.3.36): the first day of the week, 1
+-- Sunday or 2 Monday: Settings > Home > Week starts on; until that is set,
+-- KOReader's statistics calendar's; Monday otherwise.
+function Prefs.firstWeekday()
+    local mine = Prefs.get().week_start
+    if mine == "sunday" then return 1 elseif mine == "monday" then return 2 end
+    local first = 2
+    pcall(function()
+        local st = G_reader_settings:readSetting("statistics")
+        first = tonumber(type(st) == "table" and st.calendar_start_day_of_week) or 2
+    end)
+    return first == 1 and 1 or 2
+end
+
+-- Aleph modification, 2026-11-26 (1.3.97): how often the clock on Home is
+-- drawn again: 1 (every minute, as before), 5, or 0 (not by itself: only when
+-- the page is drawn again or the e-reader wakes). Settings > Home > Clock
+-- updates. Each draw wakes KOReader and refreshes the screen's corner.
+function Prefs.clockMinutes()
+    local v = tonumber(Prefs.get().clock_every)
+    if v == 5 or v == 0 then return v end
+    return 1
+end
+
 return Prefs

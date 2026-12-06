@@ -207,7 +207,7 @@ end
 
 -- Aleph modification, 2026-11-18: the daily (minutes), weekly (days) and
 -- monthly (books) goals; the yearly one is the reading goal above.
-local GOAL_LIMITS = { day_goal = { 5, 1440, 5 }, week_goal = { 1, 7, 1 }, month_goal = { 1, 100, 1 } }
+local GOAL_LIMITS = { day_goal = { 5, 1440, 5 }, pages_goal = { 10, 5000, 10 }, week_goal = { 1, 7, 1 }, month_goal = { 1, 100, 1 } }
 function Settings.goalRow(iw, settings, key, label, unit)
     local v = require("aleph_local").goalSetting(settings, key)
     local lim = GOAL_LIMITS[key]
@@ -236,6 +236,7 @@ local function profileBody(page, w)
         space(nil, px(12)),
         MenuUI.section(w, _("Goals widget"), MenuUI.group(w, {
             Settings.goalRow(iw, settings, "day_goal", _("Daily goal"), _("min")),
+            Settings.goalRow(iw, settings, "pages_goal", _("Daily pages goal"), _("pages")),
             Settings.goalRow(iw, settings, "week_goal", _("Weekly goal"), _("days")),
             Settings.goalRow(iw, settings, "month_goal", _("Monthly goal"), _("books")),
         })),
@@ -424,6 +425,12 @@ local function readerBody(page, w, compact)
             MenuUI.row(iw, { icon = "undo-2", label = _("Way back after a jump"),
                 sub = _("After the contents, Go to page, a link or a bookmark: Go to most recent page at the foot"), h = 64,
                 toggle = settings.jump_back ~= false, action = { kind = "jump-back", value = settings.jump_back == false } }),
+            MenuUI.row(iw, { icon = "highlighter", label = _("Highlight menu"),
+                sub = _("The colours and buttons a highlight's menu shows"), h = 64,
+                chevron = true, action = { kind = "hl-menu" } }),
+            MenuUI.row(iw, { icon = "arrow-left-right", label = _("Arrows in the highlight menu"),
+                sub = _("Start and End arrows, by word or letter, to move a highlight's ends; off: drag the posts at its ends"), h = 64,
+                toggle = settings.highlight_arrows == true, action = { kind = "highlight-arrows", value = settings.highlight_arrows ~= true } }),
         }, { inset = 0 }),
     }
 end
@@ -452,6 +459,14 @@ local function topMenuBody(page, w, compact)
             action = { kind = "topmenu-tab-icon", key = key, default = default, label = label } })
     end
     local hidden = TopMenu.hiddenCount()
+    -- Aleph modification, 2026-11-21: the Controls tab's buttons, chosen.
+    local controls, chosen = require("aleph_actions").controls(Device:hasFrontlight())
+    table.insert(items, space(nil, px(12)))
+    table.insert(items, MenuUI.section(w, _("Controls tab"), MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "sliders-horizontal", label = _("Buttons"),
+            sub = chosen and T(_("%1 buttons, your choice"), #controls) or _("Wi-Fi, Night, Rotate, Light, Restart and Exit"),
+            chevron = true, action = { kind = "topmenu-controls" } }),
+    })))
     table.insert(items, space(nil, px(12)))
     table.insert(items, MenuUI.section(w, _("Apps tab"), MenuUI.group(w, {
         MenuUI.row(iw, { icon = "layout-grid", label = _("Apps"),
@@ -522,6 +537,17 @@ local function homeBody(page, w, compact)
         table.insert(rows, segRow(iw, _("Colour"), nil, colour_labels, indexOf(COLOURS, state.colour, 1),
             function(index) return { kind = "colour", value = COLOURS[index] } end, compact))
     end
+    -- Aleph modification, 2026-11-24 (1.3.36): the first day of the week, for
+    -- the Goals widget, the Reading calendar and the year heatmap.
+    local first_wd = require("aleph_prefs").firstWeekday()
+    table.insert(rows, segRow(iw, _("Week starts on"), sub(_("Goals, Reading calendar and the year's heatmap")),
+        { _("Monday"), _("Sunday") }, first_wd == 1 and 2 or 1,
+        function(index) return { kind = "week-start", value = index == 2 and "sunday" or "monday" } end, compact))
+    -- 1.3.97: how often the clock is drawn again (each draw wakes KOReader).
+    local clock_values = { 1, 5, 0 }
+    table.insert(rows, segRow(iw, _("Clock updates"), sub(_("Fewer updates save battery")),
+        { _("Every minute"), _("Every 5 minutes"), _("On waking") }, indexOf(clock_values, require("aleph_prefs").clockMinutes(), 1),
+        function(index) return { kind = "clock-every", value = clock_values[index] } end, compact))
     -- Nine sizes, 1x to 1.5x: a stepper rather than nine segments.
     local scale_now = BoardMetrics.normalizeUserScale(settings.ui_scale)
     local scales = BoardMetrics.UI_SCALES
@@ -541,6 +567,21 @@ local function homeBody(page, w, compact)
             sub = sub(_("Opening a book, search, highlights and KOReader's own windows use Aleph's style")), h = compact and 52 or 64,
             toggle = styled, action = { kind = "style-dialogs", value = not styled } }),
     }, { inset = 0 })
+    -- Aleph modification, 2026-11-20: the Games widget's games and icons.
+    local games = MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "gamepad-2", label = _("Games"),
+            sub = sub(T(_("On the Games widget: %1"), #require("aleph_games").shown())), h = compact and 52 or 64,
+            chevron = true, action = { kind = "games" } }),
+    })
+    -- 1.3.963: Aleph's screens with the direction keys (aleph_keynav.lua): on
+    -- by itself where the device has them; this turns it on elsewhere. (It
+    -- was under About, which is not where anyone looks for it.)
+    local keys = MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "list-filter", label = _("Button navigation"),
+            sub = sub(settings.key_nav == true and _("On: Up, Down, Left, Right and Press move and tap. Reopen Home to apply")
+                or _("Automatic: on devices with direction keys")),
+            h = compact and 52 or 64, toggle = settings.key_nav == true, action = { kind = "key-nav" } }),
+    })
     -- The night profile (aleph_night.lua): light and text when night mode is on.
     local night = MenuUI.group(w, {
         MenuUI.row(iw, { icon = "moon", label = _("Night profile"), sub = require("aleph_night").summary(),
@@ -556,7 +597,11 @@ local function homeBody(page, w, compact)
         space(nil, px(compact and 10 or 16)),
         dialogs,
         space(nil, px(compact and 10 or 16)),
+        keys,
+        space(nil, px(compact and 10 or 16)),
         night,
+        space(nil, px(compact and 10 or 16)),
+        games,
         space(nil, px(compact and 10 or 16)),
         reset,
     }
@@ -626,7 +671,7 @@ local function nightBody(page, w, compact)
                 toggle = c.remember == true, action = { kind = "night-set", key = "remember", value = not c.remember } })
         end
         table.insert(items, space(nil, gap))
-        table.insert(items, MenuUI.section(w, _("Light"), MenuUI.group(w, light_rows)))
+        table.insert(items, MenuUI.section(w, _.pgettext("Frontlight", "Light"), MenuUI.group(w, light_rows)))
     end
     local labels, at = {}, 1
     for i, b in ipairs(Night.BOOSTS) do
@@ -668,6 +713,22 @@ local function libraryBody(page, w)
     table.insert(items, text(shape == 1 and _("Each cover at its own shape.")
         or shape == 2 and _("Every cover the same size; the edges of other shapes are trimmed.")
         or _("Every cover the same size; other shapes are stretched to fit."), { s = 13, col = INK.g4, w = w, lines = 2 }))
+    -- 1.3.85: a book of a series shown as "3. Series name" in the library.
+    local series_titles = settings.library_series_titles == true
+    table.insert(items, space(nil, px(16)))
+    table.insert(items, MenuUI.section(w, _("Series"), MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "layers-2", label = _("Show series in the library"),
+            sub = series_titles and _("A book of a series shows its number and the series name, like “3. Series name”") or _("Off: books show their title"),
+            h = 64, toggle = series_titles, action = { kind = "series-titles" } }),
+    })))
+    -- 1.3.951: the grid's covers alone, as BookOrbit's can be.
+    local titles = settings.library_titles ~= false
+    table.insert(items, space(nil, px(16)))
+    table.insert(items, MenuUI.section(w, _("Grid view"), MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "layout-grid", label = _("Titles under covers"),
+            sub = titles and _("Title and details under each cover") or _("Off: covers only, with more room for them"),
+            h = 64, toggle = titles, action = { kind = "grid-titles" } }),
+    })))
     -- Language, Pages and Released in Sort and filter: off until asked for,
     -- since the first time reads every book's details.
     local extra = settings.extra_filters == true
@@ -686,6 +747,32 @@ local function libraryBody(page, w)
             sub = from_calibre and _("Books join the collections in Calibre's #collections column") or _("Off"),
             h = 64, toggle = from_calibre, action = { kind = "calibre-collections" } }),
     })))
+    -- Aleph modification, 2026-11-21: Calibre-Web (aleph_cweb.lua).
+    try(function()
+        local CW = require("aleph_cweb")
+        local c = CW.config()
+        local folder = CW.folder(page.browser)
+        table.insert(items, space(nil, px(16)))
+        table.insert(items, MenuUI.section(w, CW.bookorbit() and "BookOrbit" or _("Calibre-Web / BookOrbit"), MenuUI.group(w, {
+            MenuUI.row(iw, { icon = "cloud", label = _("Server"), h = 56,
+                sub = CW.bookorbit() and "BookOrbit" or _("Calibre-Web or Calibre"), chevron = true, action = { kind = "cweb-server" } }),
+            MenuUI.row(iw, { icon = "globe", label = _("Server address"), h = 64,
+                sub = c.url or require("aleph_cweb").label(_("Not set: Calibre-Web stays hidden")), sub_data = c.url ~= nil, chevron = true, action = { kind = "cweb-set", key = "url" } }),
+            MenuUI.row(iw, { icon = "user-round", label = _("Username"), h = 56,
+                sub = c.user or _("None"), sub_data = c.user ~= nil, chevron = true, action = { kind = "cweb-set", key = "user" } }),
+            MenuUI.row(iw, { icon = "key-round", label = _("Password"), h = 56,
+                sub = c.pass and _("Saved") or _("None"), chevron = true, action = { kind = "cweb-set", key = "pass" } }),
+            MenuUI.row(iw, { icon = "folder-open", label = _("Download folder"), h = 64,
+                sub = folder or _("Not set"), sub_data = folder ~= nil, sublines = 2, chevron = true, action = { kind = "cweb-folder" } }),
+            tostring(c.url or ""):lower():match("^https:") and MenuUI.row(iw, { icon = "key-round", label = _("Check the server's certificate"), h = 64,
+                sub = c.no_verify and _("Off: the server is not verified") or _("On"), toggle = not c.no_verify, action = { kind = "cweb-verify" } }) or nil,
+        })))
+        table.insert(items, space(nil, px(6)))
+        table.insert(items, text(CW.bookorbit()
+            and _("Browse and download from your BookOrbit in Aleph's menu, Go to → BookOrbit. Use an OPDS account made in BookOrbit under Settings → OPDS, not your usual login, and leave its sort order on Recently Added. Reading progress and highlights are not synced.")
+            or _("Browse and download from your Calibre-Web (or Calibre's content server) in Aleph's menu, Go to → Calibre-Web, and with its widget. Only while Wi-Fi is on. The password is kept as typed in KOReader's settings."),
+            { s = 13, col = INK.g4, w = w, lines = 5 }))
+    end)
     -- Goodreads' library export (aleph_goodreads_import.lua).
     table.insert(items, space(nil, px(16)))
     -- Below it, the sign-in cookie (aleph_goodreads.lua) and, Aleph modification
@@ -860,6 +947,9 @@ local function aboutBody(page, w)
         }),
         space(nil, px(16)),
         MenuUI.group(w, {
+            -- 1.3.951: only when tapped; nothing is installed (aleph_update_check.lua).
+            MenuUI.row(iw, { icon = "refresh-cw", label = _("Check for updates"), sub = _("Looks on GitHub for a newer release. Nothing is installed"),
+                h = 64, chevron = true, action = { kind = "update-check" } }),
             MenuUI.row(iw, { icon = "file-text", label = _("Legal notices"), sub = _("Licence, credits and what was changed"), chevron = true, action = { kind = "legal" } }),
         }),
         space(nil, px(16)),
@@ -870,12 +960,10 @@ local function aboutBody(page, w)
                 sub = page.browser.settings.debug_log == true and _("On: each step of opening a book is written to crash.log")
                     or _("Off: only failures are written to crash.log"),
                 h = 64, toggle = page.browser.settings.debug_log == true, action = { kind = "debug-log" } }),
-            -- Aleph's screens with the direction keys (aleph_keynav.lua): on by
-            -- itself where the device has them; this turns it on elsewhere.
-            MenuUI.row(iw, { icon = "list-filter", label = _("Button navigation"),
-                sub = page.browser.settings.key_nav == true and _("On: Up, Down, Left, Right and Press move and tap. Reopen Home to apply")
-                    or _("Automatic: on devices with direction keys"),
-                h = 64, toggle = page.browser.settings.key_nav == true, action = { kind = "key-nav" } }),
+            -- 1.3.928: only a check; nothing is changed (aleph_tls_check.lua).
+            MenuUI.row(iw, { icon = "activity", label = _("Check secure connections"),
+                sub = _("Whether each server passes a certificate check. Nothing is changed"),
+                h = 64, chevron = true, action = { kind = "tls-check" } }),
         })),
     }
 end
@@ -894,32 +982,54 @@ local function bodyFor(page, view, w, compact)
 end
 
 -- ------------------------------------------------------------------ build
--- A page's items in pages of at most `room` high, kept whole (a group is
--- never cut in two); a page does not start with a gap.
+-- A page's items in pages of at most `room` high; a page does not start
+-- with a gap. Aleph modification, 2026-11-23 (1.3.29): a group (or a section:
+-- its title and group) that does not fit in what is left of a page is cut
+-- there, its first rows filling the page and the rest going on to the next,
+-- instead of moving whole and leaving the page half empty (Settings >
+-- Library: the Goodreads rows took pages of their own). A group starts on the
+-- next page only when not even its first row (with its title) fits.
 function Settings.split(body, room)
-    -- A group taller than a page is first cut into smaller groups.
-    local flat = {}
-    for _i, item in ipairs(body) do
-        if item and not item._flex and item:getSize().h > room and (item._group or item._section) then
-            for _j, part in ipairs(MenuUI.splitGroup(item, room)) do flat[#flat + 1] = part end
-        elseif item then
-            flat[#flat + 1] = item
+    local pages, cur, h = {}, {}, 0
+    local function isGap(item)
+        return item._flex or (item.width ~= nil and item[1] == nil and item.dimen == nil)
+    end
+    local function put(item)
+        local ih = item._flex and 0 or item:getSize().h
+        if #cur > 0 and h + ih > room then
+            pages[#pages + 1] = cur
+            cur, h = {}, 0
+        end
+        if not (#cur == 0 and isGap(item)) then
+            cur[#cur + 1] = item
+            h = h + ih
         end
     end
-    body = flat
-    local pages, cur, h = {}, {}, 0
+    local function putAll(parts) for _j, p in ipairs(parts) do put(p) end end
     for _i, item in ipairs(body) do
         if item then
             local ih = item._flex and 0 or item:getSize().h
-            -- A gap (an empty span) at the top of a page is left out.
-            local gap = item._flex or item.width ~= nil and item[1] == nil and item.dimen == nil
-            if #cur > 0 and h + ih > room then
-                pages[#pages + 1] = cur
-                cur, h = {}, 0
-            end
-            if not (#cur == 0 and gap) then
-                cur[#cur + 1] = item
-                h = h + ih
+            local splittable = not item._flex and (item._group or item._section) ~= nil
+            if splittable and #cur > 0 and h + ih > room then
+                local left = room - h
+                local parts = MenuUI.splitGroup(item, room, left)
+                -- What goes on this page: up to and with the first group.
+                local lead, has_group = 0, false
+                for _j, p in ipairs(parts) do
+                    lead = lead + p:getSize().h
+                    if p._group then has_group = true; break end
+                end
+                if has_group and lead <= left then
+                    putAll(parts)
+                elseif ih > room then
+                    putAll(MenuUI.splitGroup(item, room))
+                else
+                    put(item)
+                end
+            elseif splittable and ih > room then
+                putAll(MenuUI.splitGroup(item, room))
+            else
+                put(item)
             end
         end
     end
@@ -1293,6 +1403,84 @@ ACTIONS["jump-back"] = function(page, action, browser, settings)
     page:refresh()
 end
 
+ACTIONS["cweb-server"] = function(page, action, browser, settings)
+    local CW = require("aleph_cweb")
+    local function pick(server)
+        CW.set("server", server)
+        page:refresh()
+        try(function() browser:updateItems() end)
+    end
+    browser:choices(_("Server"), {
+        { _("Calibre-Web or Calibre"), function() pick(nil) end },
+        { "BookOrbit", function() pick("bookorbit") end },
+    }, CW.bookorbit() and 2 or 1)
+end
+
+ACTIONS["cweb-set"] = function(page, action, browser, settings)
+    local CW = require("aleph_cweb")
+    local key = action.key
+    local titles = { url = _("Server address"), user = _("Username"), pass = _("Password") }
+    local hints = { url = "http://192.168.1.10:8083", user = _("Username"), pass = _("Password") }
+    require("aleph_input").prompt{
+        title = titles[key], text = key ~= "pass" and (CW.config()[key] or "") or "", hint = hints[key],
+        text_type = key == "pass" and "password" or nil, ok_label = _("Save"),
+        on_ok = function(value)
+            value = tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            CW.set(key, value)
+            page:refresh()
+            try(function() browser:updateItems() end)
+        end,
+    }
+end
+
+ACTIONS["cweb-verify"] = function(page, action, browser, settings)
+    local CW = require("aleph_cweb")
+    local function set(off)
+        CW.set("no_verify", off or nil)
+        page:refresh()
+    end
+    if CW.config().no_verify then return set(false) end
+    require("aleph_confirm").show{
+        title = _("Turn off the certificate check?"),
+        text = _("Only for a server of your own with its own certificate. Without the check, someone on the same network could pose as your server and read your password."),
+        ok_label = _("Turn off"),
+        on_ok = function() set(true) end,
+    }
+end
+
+ACTIONS["cweb-folder"] = function(page, action, browser, settings)
+    local CW = require("aleph_cweb")
+    UIManager:show(require("ui/widget/pathchooser"):new{
+        select_directory = true, path = CW.folder(browser),
+        onConfirm = function(path)
+            CW.set("folder", path)
+            page:refresh()
+        end,
+    })
+end
+
+ACTIONS["hl-menu"] = function(page, action, browser, settings)
+    require("aleph_hlmenu_page").open()
+end
+
+ACTIONS["topmenu-controls"] = function(page, action, browser, settings)
+    require("aleph_actions_page").openControls(function()
+        if not page.closed then page:refresh() end
+    end)
+end
+
+ACTIONS["games"] = function(page, action, browser, settings)
+    require("aleph_games_page").open(function()
+        if not page.closed then page:refresh() end
+        try(function() if browser and not browser.closed then browser:updateItems() end end)
+    end)
+end
+
+ACTIONS["highlight-arrows"] = function(page, action, browser, settings)
+    browser:persistSetting("highlight_arrows", action.value)
+    page:refresh()
+end
+
 ACTIONS["kindle-search"] = function(page, action, browser, settings)
     browser:persistSetting("kindle_search", action.value)
     page:refresh()
@@ -1341,6 +1529,18 @@ end
 
 ACTIONS["tiles"] = function(page, action, browser, settings)
     browser:boardSetTiles(action.value)
+    page:refresh()
+end
+
+ACTIONS["week-start"] = function(page, action, browser, settings)
+    browser:persistSetting("week_start", action.value)
+    browser:updateItems()
+    page:refresh()
+end
+
+ACTIONS["clock-every"] = function(page, action, browser, settings)
+    browser:persistSetting("clock_every", action.value)
+    pcall(function() browser:rearmClock() end)
     page:refresh()
 end
 
@@ -1532,6 +1732,16 @@ ACTIONS["calibre-collections"] = function(page, action, browser, settings)
     page:refresh()
 end
 
+ACTIONS["series-titles"] = function(page, action, browser, settings)
+    browser:persistSetting("library_series_titles", settings.library_series_titles ~= true)
+    page:refresh()
+end
+
+ACTIONS["grid-titles"] = function(page, action, browser, settings)
+    browser:persistSetting("library_titles", settings.library_titles == false)
+    page:refresh()
+end
+
 ACTIONS["extra-filters"] = function(page, action, browser, settings)
     if settings.extra_filters == true then
         browser:persistSetting("extra_filters", false)
@@ -1558,7 +1768,17 @@ end
 
 ACTIONS["debug-log"] = function(page, action, browser, settings)
     browser:persistSetting("debug_log", settings.debug_log ~= true)
+    -- 1.4.0: the redraw monitor follows the switch (the page-turn timer asks it each turn).
+    try(function() require("aleph_redraw_watch").sync() end)
     page:refresh()
+end
+
+ACTIONS["tls-check"] = function()
+    try(function() require("aleph_tls_check").run() end)
+end
+
+ACTIONS["update-check"] = function()
+    try(function() require("aleph_update_check").run() end)
 end
 
 ACTIONS["legal"] = function(page, action, browser, settings)

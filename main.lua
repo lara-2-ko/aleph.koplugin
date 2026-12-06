@@ -8,7 +8,9 @@ local Board = WidgetContainer:extend{ name = "aleph", is_doc_only = false }
 
 -- Aleph modification, 2026-11-18: who asks for redraws many times a second,
 -- written to crash.log (aleph_redraw_watch.lua).
+try(function() require("aleph_startup") end)
 try(function() require("aleph_redraw_watch").install(UIManager) end)
+try(function() require("aleph_keyboard_guard").install() end)
 
 -- Opening the board over the file browser, at startup and after a book is
 -- closed. Done the way ZenOS takes over the browser: a class-level hook on
@@ -238,8 +240,54 @@ function Board:init()
         end
     end
 end
+-- 1.3.77: which part of KOReader or of a plugin opens books while Home is shown
+-- (diagnostic, aleph_docwatch.lua).
+pcall(function() require("aleph_docwatch").install() end)
 function Board:addToMainMenu(items)
     items.aleph = { text = "Aleph", callback = function() self:onShowAleph() end }
+    -- 1.3.75: books on the device twice, with a way to delete the extra copies.
+    items.aleph_duplicates = { text = _("Find duplicate books"),
+        callback = function() try(function() require("aleph_duplicates").open(self) end) end }
+    -- 1.3.95: files that hold another book (Update all of 1.3.92 and before).
+    items.aleph_repair = { text = _("Fix wrongly updated books"),
+        callback = function() try(function() require("aleph_repair").open(self) end) end }
+    -- Aleph's own Dropbox sync between e-readers (aleph_cloud_sync.lua).
+    items.aleph_cloud = {
+        text = _("Aleph sync (Dropbox)"),
+        sub_item_table = {
+            { text_func = function()
+                  return _("Dropbox folder: ") .. require("aleph_cloud_sync").describe()
+              end,
+              keep_menu_open = true,
+              callback = function(menu) require("aleph_cloud_sync").pick(function()
+                  if menu and menu.updateItems then menu:updateItems() end
+              end, self.ui) end },
+            { text = _("Sync is on"),
+              checked_func = function() return require("aleph_cloud_sync").enabled() end,
+              enabled_func = function() return G_reader_settings:readSetting("aleph_cloud_server") ~= nil end,
+              keep_menu_open = true,
+              callback = function()
+                  local Cloud = require("aleph_cloud_sync")
+                  Cloud.setEnabled(not Cloud.enabled())
+              end },
+            { text = _("Sync now"),
+              enabled_func = function() return require("aleph_cloud_sync").enabled() end,
+              callback = function() require("aleph_cloud_sync").syncAll(self.ui) end },
+            { text = _("Sync status"),
+              keep_menu_open = true,
+              callback = function() try(function() require("aleph_sync_status").show() end) end },
+            { text = _("Send every book's state now"),
+              enabled_func = function() return require("aleph_cloud_sync").enabled() end,
+              callback = function() require("aleph_cloud_sync").uploadAll(self.ui) end },
+            -- 1.3.50: the reading statistics as they were before Aleph's first sync of them.
+            -- 1.3.75: what, when and how often Aleph syncs by itself.
+            { text = _("Automatic sync: what, when, how often"),
+              sub_item_table_func = function() return require("aleph_sync_options").menu() end },
+            { text = _("Put reading statistics back"),
+              enabled_func = function() return require("aleph_stats_sync").needsRestore() end,
+              callback = function() require("aleph_stats_sync").offerRestore(true) end },
+        },
+    }
     -- In a book, where the pin badge sits (and the side its drawer opens on),
     -- right under Aleph in Tools.
     if self.ui.document then
@@ -260,6 +308,48 @@ function Board:onShowAleph(quiet)
         self.browser:startScanIfDue()
     end
     if quiet ~= true then try(function() require("aleph_shelf_guard").keep(self.browser) end) end
+    -- 1.3.50: statistics joined wrongly by 1.3.43-1.3.49: offered to put back.
+    if G_reader_settings:readSetting("statistics") then
+        UIManager:scheduleIn(1, function() try(function() require("aleph_stats_sync").offerRestore() end) end)
+    end
+    -- 1.3.48: Home shown: the other e-reader's news and the statistics, when
+    -- due (at most every 5 minutes, only with Wi-Fi on).
+    if G_reader_settings:readSetting("aleph_cloud_server") then
+        local ui = self.ui
+        UIManager:scheduleIn(2, function() try(function() require("aleph_cloud_sync").autoSync(ui, "home") end) end)
+        UIManager:scheduleIn(30, function() try(function() require("aleph_cloud_sync").cleanOldWork() end) end)
+    elseif G_reader_settings:readSetting("statistics") then
+        local ui = self.ui
+        local Opt = require("aleph_sync_options")
+        if Opt.allows("home") and Opt.partOn("stats") then
+            UIManager:scheduleIn(2, function() try(function() require("aleph_stats_sync").auto(ui) end) end)
+        end
+    end
+    return true
+end
+-- Aleph modification, 2026-11-29: the library as a book picker, for other
+-- plugins (Olympus's incubator): opts = { title, on_pick = function(path), on_cancel = function() }.
+-- It lists the books being read; a tap hands the book's path to on_pick and
+-- closes Aleph. Back gives it up. True when it opened.
+function Board:pickBook(opts)
+    if type(opts) ~= "table" or type(opts.on_pick) ~= "function" then return false end
+    -- 1.3.967: always a window of its own, on top. With Home already open
+    -- (Olympus opened from it) the picker used to change that buried window,
+    -- which stayed behind Olympus's screens; Back then showed it, and Back
+    -- again left for KOReader's file browser. Home is left as it is, under
+    -- Olympus, for when Olympus is left.
+    local home = self.browser and not self.browser.closed and self.browser or nil
+    local picker = require("aleph_browser"):new{ plugin = self, settings = self.settings }
+    if not home then self.browser = picker end
+    UIManager:show(picker)
+    picker:startScanIfDue()
+    local ok, err = pcall(picker.startPick, picker, opts)
+    if not ok then
+        logger.warn("Aleph: book picker failed:", err)
+        picker:onClose()
+        return false
+    end
+    try(function() require("aleph_shelf_guard").keep(picker) end)
     return true
 end
 -- The board's page for a book, over the reader. True when it was shown.
@@ -324,12 +414,20 @@ function Board:onReaderReady()
         Mem.report("book opened")
         Mem.watch()
     end)
+    -- Aleph's own Dropbox sync (aleph_cloud_sync.lua): the other e-reader's
+    -- position for this book, offered a few seconds from now.
+    try(function() require("aleph_cloud_sync").onOpen(self.ui) end)
 end
 -- Page turns, for Goodreads' percentage (a comparison, then at most one
 -- background question a minute). Not consumed.
 function Board:onPageUpdate(page)
+    -- 1.3.98: the handler's time and the turn's start (aleph_turn_timing.lua).
+    -- 1.4.0: only with the Troubleshooting log on (otherwise not even required).
+    local Timing = require("aleph_debug").on() and (package.loaded["aleph_turn_timing"] or require("aleph_turn_timing")) or nil
+    if Timing then Timing.pageStart() end
     local Core = package.loaded["aleph_gr"]
     if Core and self.ui.document then try(Core.page, self.ui, page) end
+    if Timing then Timing.pageEnd() end
 end
 function Board:onPosUpdate(_pos, page)
     if page then return self:onPageUpdate(page) end
@@ -342,6 +440,16 @@ function Board:onDocSettingsItemsChanged(file, doc_settings)
 end
 -- Back online: what waits for Goodreads is sent.
 function Board:onNetworkConnected()
+    -- 1.3.37: Aleph sync: waiting books go up, a book opened offline is looked up.
+    if G_reader_settings:readSetting("aleph_cloud_server") then
+        try(function() require("aleph_cloud_sync").onNetworkConnected(self.ui) end)
+    end
+    -- 1.3.43: KOReader's reading statistics, when due and no book is open
+    -- (aleph_stats_sync.lua; a few seconds for the connection to settle).
+    if not self.ui.document and G_reader_settings:readSetting("statistics") then
+        local ui = self.ui
+        UIManager:scheduleIn(8, function() try(function() require("aleph_stats_sync").auto(ui) end) end)
+    end
     local Core = package.loaded["aleph_gr"]
     if not Core then return end
     try(Core.flush)
@@ -399,12 +507,31 @@ function Board:onCloseDocument()
     -- Goodreads: the percentage it closed at (aleph_gr.lua).
     local Core = package.loaded["aleph_gr"]
     if Core then try(Core.close, self.ui) end
+    -- Aleph's own Dropbox sync: this book's position, highlights, bookmarks
+    -- and status go up, in a background process (aleph_cloud_sync.lua).
+    local Cloud = package.loaded["aleph_cloud_sync"]
+    if Cloud then try(Cloud.onClose, self.ui)
+    elseif G_reader_settings:readSetting("aleph_cloud_server") then
+        try(function() require("aleph_cloud_sync").onClose(self.ui) end)
+    end
+    -- 1.3.43: KOReader's reading statistics, a few seconds after the book
+    -- has closed (its last page written first), when due (aleph_stats_sync.lua).
+    local stats = self.ui.statistics
+    try(function() require("aleph_stats_sync").noteMerge(stats) end)
+    if stats and G_reader_settings:readSetting("statistics") then
+        UIManager:scheduleIn(6, function() try(function() require("aleph_stats_sync").auto(nil, stats) end) end)
+    end
     -- The book's entry in the library, made again from the reader's own
     -- settings: Home is right the first time it is drawn after the book,
     -- with no scan of the whole library (aleph_local.lua).
     try(function() require("aleph_local").refreshClosing(self.ui) end)
     require("aleph_board_data").invalidateLocal()
     if quitting then saveIndexLater() end
+end
+-- Aleph sync's own records, written when they changed (aleph_cloud_state.lua).
+local function flushSyncState()
+    local State = package.loaded["aleph_cloud_state"]
+    if State then try(State.flush) end
 end
 -- The device goes to sleep: the minute tick of the page's top and bottom
 -- lines stops, and starts again on waking (the page is painted again then).
@@ -414,6 +541,16 @@ function Board:onSuspend()
         try(function() require("aleph_bookends").disarm(self.ui) end)
     end
     try(function() require("aleph_mem").report("going to sleep") end)
+    -- 1.3.38: Goodreads: the open book's exact percentage before sleeping.
+    if self.ui and self.ui.document then
+        local Core = package.loaded["aleph_gr"]
+        if Core and Core.sleep then try(Core.sleep, self.ui) end
+    end
+    -- 1.3.37: Aleph sync: the open book's place goes up before sleeping.
+    if self.ui and self.ui.document and G_reader_settings:readSetting("aleph_cloud_server") then
+        try(function() require("aleph_cloud_sync").onSuspend(self.ui) end)
+    end
+    flushSyncState()
     -- Nobody waits as the device goes to sleep: the library index, when it
     -- has changes not written yet, is written now (in the background).
     saveIndexLater()
@@ -475,6 +612,7 @@ function Board:onCloseWidget()
 end
 function Board:onFlushSettings()
     G_reader_settings:saveSetting("aleph", self.settings)
+    flushSyncState()
     -- The library index is not written here: KOReader saves its settings as
     -- each book closes, and writing the whole index then made changing books
     -- and quitting wait about 12 seconds (1.1.47). It is written as the
@@ -488,6 +626,10 @@ end
 -- in; from Home or the file browser, at once.
 function Board:onExit()
     quitting = true
+    -- 1.3.49: no background process from here on (aleph_job.lua): the index
+    -- below is written at once.
+    try(function() require("aleph_job").quitting = true end)
+    flushSyncState()
     if not (self.ui and self.ui.document) then saveIndexLater() end
 end
 Board.onRestart = Board.onExit

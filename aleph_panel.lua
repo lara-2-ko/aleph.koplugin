@@ -39,7 +39,17 @@ local Panel = InputContainer:extend{
 
 KeyNav.install(Panel)
 
+-- 1.3.35 (diagnostic): panels still held somewhere (weak: a closed panel
+-- nothing points to any more is not counted after a collection).
+local live = setmetatable({}, { __mode = "k" })
+function Panel.liveCount()
+    local n = 0
+    for _p in pairs(live) do n = n + 1 end
+    return n
+end
+
 function Panel:init()
+    live[self] = true
     BoardMetrics.refresh()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     self.ges_events = {
