@@ -3,7 +3,7 @@
 # KOReader's own translation is used first where it has one; this file fills in the rest.
 msgid ""
 msgstr ""
-"Project-Id-Version: Aleph 1.4.0\n"
+"Project-Id-Version: Aleph 1.4.2\n"
 "Language: pt_BR\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -6247,8 +6247,8 @@ msgid "After the contents, Go to page, a link or a bookmark: Go to most recent p
 msgstr "Depois do sumário, Ir para a página, um link ou um marcador: Ir para a página mais recente no rodapé"
 
 #: aleph_settings_page.lua
-msgid "The colours and buttons a highlight's menu shows"
-msgstr "As cores e os botões que o menu de um destaque mostra"
+msgid "The colours and buttons shown when you select text and when you tap a highlight"
+msgstr "As cores e os botões que aparecem quando você seleciona texto e quando toca num destaque"
 
 #: aleph_settings_page.lua
 msgid "Arrows in the highlight menu"

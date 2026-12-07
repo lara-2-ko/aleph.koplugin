@@ -426,7 +426,7 @@ local function readerBody(page, w, compact)
                 sub = _("After the contents, Go to page, a link or a bookmark: Go to most recent page at the foot"), h = 64,
                 toggle = settings.jump_back ~= false, action = { kind = "jump-back", value = settings.jump_back == false } }),
             MenuUI.row(iw, { icon = "highlighter", label = _("Highlight menu"),
-                sub = _("The colours and buttons a highlight's menu shows"), h = 64,
+                sub = _("The colours and buttons shown when you select text and when you tap a highlight"), h = 64,
                 chevron = true, action = { kind = "hl-menu" } }),
             MenuUI.row(iw, { icon = "arrow-left-right", label = _("Arrows in the highlight menu"),
                 sub = _("Start and End arrows, by word or letter, to move a highlight's ends; off: drag the posts at its ends"), h = 64,

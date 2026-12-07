@@ -815,7 +815,26 @@ end
 
 -- The menu is kept in one table, `c`: hl (the reader's highlight module),
 -- index (which highlight), and by_letter (the arrows move by a letter, not a word).
-local function actionsItem(c) return c.hl.ui.annotation.annotations[c.index] end
+-- c.selection: text selected, not yet a highlight (Aleph 1.4.2); then the
+-- item is the selection itself.
+local function actionsItem(c)
+    if c.selection then return c.hl.selected_text end
+    return c.hl.ui.annotation.annotations[c.index]
+end
+
+-- Aleph 1.4.2: the buttons for selected text are the highlight menu's own
+-- (Settings > Reader > Highlight menu), with Highlight in place of Delete,
+-- Details left out (there is nothing saved yet), Highlight first and More
+-- last, at most seven.
+function Highlight.selectionButtons()
+    local out = { "highlight" }
+    for _i, id in ipairs(Highlight.menuButtons()) do
+        if id ~= "delete" and id ~= "details" and id ~= "more" then out[#out + 1] = id end
+    end
+    while #out > Highlight.MENU_MAX_BUTTONS - 1 do table.remove(out) end
+    out[#out + 1] = "more"
+    return out
+end
 
 local function actionsBuild(c, p, sw, sh)
     local hl, index = c.hl, c.index
@@ -827,13 +846,16 @@ local function actionsBuild(c, p, sw, sh)
     -- over its name. KOReader's own buttons (Dictionary, Search, Copy…) and
     -- Pin are shown only when there; More has everything else.
     local actions = {}
-    for _i, id in ipairs(Highlight.menuButtons()) do
+    local ids = c.selection and Highlight.selectionButtons() or Highlight.menuButtons()
+    for _i, id in ipairs(ids) do
         local def = MENU_BY_ID[id]
-        if def.tool then
+        if id == "highlight" then
+            actions[#actions + 1] = { "highlighter", _("Highlight"), "highlight" }
+        elseif def.tool then
             local label = Highlight.toolLabel(hl, it, id)
             if label then actions[#actions + 1] = { def.icon, label, "tool", id } end
         elseif id == "pin" then
-            if Highlight.pinButton(hl) then actions[#actions + 1] = { "pin", Highlight.pinLabel(hl, it), "pin" } end
+            if Highlight.pinButton(hl) then actions[#actions + 1] = { "pin", c.selection and _("Pin") or Highlight.pinLabel(hl, it), "pin" } end
         else
             actions[#actions + 1] = { def.icon, def.label(), id }
         end
@@ -900,7 +922,7 @@ local function actionsBuild(c, p, sw, sh)
     -- unless turned on; the posts at the ends move a highlight too): start
     -- and end, each earlier or later, with the step (a word or a letter)
     -- between them, all on one line.
-    if Prefs.is("highlight_arrows") then
+    if Prefs.is("highlight_arrows") and not c.selection then
         local function arrow(side, dir)
             local name = dir < 0 and "chevron-left" or "chevron-right"
             local aw, ah = px(42), px(36)
@@ -931,7 +953,70 @@ local function actionsBuild(c, p, sw, sh)
     return BoardUI.overlay(sw, sh, { { widget = widget, x = x, y = y } })
 end
 
+-- Aleph 1.4.2: the buttons of the menu for selected text. A colour saves the
+-- highlight in it (in the style used last) and opens the new highlight's
+-- menu, where its colour and style can still be changed; Highlight saves it
+-- as KOReader's Highlight does; Style opens the style and colour sheet,
+-- which saves it when closed; the rest are KOReader's own buttons.
+local function selectionSave(c, p, color)
+    local hl = c.hl
+    local sel = hl.selected_text
+    if not (sel and sel.pos0 and sel.pos1) then p:close(); return end
+    p:closeQuiet()
+    if hl.highlight_dialog == p then hl.highlight_dialog = nil end
+    if color then
+        sel.color = color
+        sel.drawer = sel.drawer or hl.view.highlight.saved_drawer
+    end
+    local ok, index = pcall(Highlight.saveChosen, hl)
+    if not ok then require("logger").warn("Aleph: saving the highlight failed:", index); index = nil end
+    pcall(hl.clear, hl)
+    if color and index and hl.ui.annotation.annotations[index] then
+        UIManager:nextTick(function() Highlight.openActions(hl, index) end)
+    end
+end
+
+local function selectionAction(c, p, action)
+    local hl = c.hl
+    local k = action.kind
+    if k == "color" then
+        if action.id then selectionSave(c, p, action.id) end
+    elseif k == "highlight" then
+        -- KOReader's own Highlight button when there (it follows the
+        -- Highlight prompt setting); otherwise saved here.
+        local make = findTool(hl, "highlight")
+        local ok, button = false, nil
+        if make then ok, button = pcall(make, hl) end
+        if ok and type(button) == "table" and button.callback then
+            local done, err = pcall(button.callback)
+            if not done then require("logger").warn("Aleph: highlight failed:", err) end
+        else
+            selectionSave(c, p, nil)
+        end
+    elseif k == "style" then
+        p:closeQuiet()
+        if hl.highlight_dialog == p then hl.highlight_dialog = nil end
+        Highlight.openSheet(hl, nil, { new = true })
+    elseif k == "more" then
+        p:closeQuiet()
+        if hl.highlight_dialog == p then hl.highlight_dialog = nil end
+        Highlight.openSelectionMore(hl)
+    else
+        -- KOReader's buttons close the menu themselves (it is their
+        -- highlight_dialog), as in its own menu.
+        local name = k == "tool" and action.key or k == "note" and "add_note" or k == "pin" and "aleph_pin" or nil
+        local make = name and findTool(hl, name)
+        if not make then return end
+        local ok, button = pcall(make, hl)
+        if ok and type(button) == "table" and button.callback then
+            local done, err = pcall(button.callback)
+            if not done then require("logger").warn("Aleph: " .. tostring(name) .. " failed:", err) end
+        end
+    end
+end
+
 local function actionsAction(c, p, action)
+    if c.selection then return selectionAction(c, p, action) end
     local hl, index, util = c.hl, c.index, c.util
     local k = action.kind
     if k == "delete" then p:close(); hl:deleteHighlight(index)
@@ -963,7 +1048,7 @@ end
 -- A hold on an arrow moves that end by one letter.
 local function actionsHold(c, p, action)
     local hl, index = c.hl, c.index
-    if action.kind == "move" then
+    if action.kind == "move" and not c.selection then
         c.by_letter = not c.by_letter
         hl:updateHighlight(index, action.side, action.dir, true)
         p:refresh()
@@ -986,6 +1071,36 @@ function Highlight.openActions(hl, index)
 end
 
 
+-- Aleph 1.4.2: the menu for selected text, like a highlight's: the colours
+-- (on colour screens), then a row of buttons with Highlight and Style. More
+-- opens the full list of KOReader's buttons (with Back to this menu).
+function Highlight.openSelection(hl)
+    local c = { hl = hl, selection = true, util = require("util"), by_letter = false }
+    if not (hl.selected_text and hl.selected_text.pos0 and hl.selected_text.pos1) then return false end
+    local panel = Panel:new{
+        build = function(p, sw, sh) return actionsBuild(c, p, sw, sh) end,
+        on_action = function(p, action) return actionsAction(c, p, action) end,
+        on_hold = function(p, action) return actionsHold(c, p, action) end,
+        -- A tap outside: KOReader's own behaviour for this dialog.
+        on_close = function()
+            if hl.highlight_dialog then hl.highlight_dialog = nil end
+            if hl.hold_pos then hl:clear() end
+        end,
+    }
+    hl.highlight_dialog = panel
+    Handles.attach(hl, panel, nil, function() Highlight.openSelection(hl) end)
+    panel:show()
+    return panel
+end
+
+-- The full list for selected text, from the menu's More.
+function Highlight.openSelectionMore(hl)
+    hl._aleph_full_menu = true
+    local ok, err = pcall(hl.onShowHighlightMenu, hl, nil)
+    hl._aleph_full_menu = nil
+    if not ok then require("logger").warn("Aleph: selection menu failed:", err) end
+end
+
 -- ------------------------------------------------- the selection / More menu
 -- KOReader's menu for selected text and, from a highlight's More, the same
 -- list: Extend, Highlight, Copy, Add note, Wikipedia, Dictionary, Translate,
@@ -1005,7 +1120,7 @@ local function buttonEnabled(b)
     return b.enabled ~= false
 end
 
-function Highlight.openMenu(hl, index, entries)
+function Highlight.openMenu(hl, index, entries, opts)
     local panel
     panel = Panel:new{
         build = function(p, sw, sh)
@@ -1039,8 +1154,9 @@ function Highlight.openMenu(hl, index, entries)
                 if #row == 2 then flush() end
             end
             flush()
-            -- From a highlight's More: a way back to its menu.
-            if index and hl.ui.annotation.annotations[index] then
+            -- From a highlight's More (or, 1.4.2, the selection menu's): a
+            -- way back to that menu.
+            if (index and hl.ui.annotation.annotations[index]) or (not index and opts and opts.back) then
                 local back = BoardUI.hstack({ h = px(32), gap = px(4) }, {
                     BoardUI.icon("chevron-left", px(18), { sw = 2.5 }),
                     BoardUI.text(_("Back"), { s = 14, b = true }),
@@ -1058,6 +1174,12 @@ function Highlight.openMenu(hl, index, entries)
         end,
         on_action = function(p, action)
             if action.kind == "back" then
+                if not index then
+                    p:closeQuiet()
+                    hl.highlight_dialog = nil
+                    Highlight.openSelection(hl)
+                    return
+                end
                 p:close()
                 hl.highlight_dialog = nil
                 hl.selected_text = nil
@@ -1237,6 +1359,14 @@ function Highlight.install()
     function class:onShowHighlightMenu(index)
         if not wanted() then return original_menu(self, index) end
         if not self.selected_text then return end
+        -- 1.4.2: selected text gets a menu like a highlight's (its More
+        -- comes back here with _aleph_full_menu for the full list).
+        local full = self._aleph_full_menu
+        if not index and not full then
+            local shown, why = pcall(Highlight.openSelection, self)
+            if shown and why then return end
+            if not shown then require("logger").warn("Aleph: selection menu failed:", why) end
+        end
         local entries = {}
         for idx, fn_button in require("ffi/util").orderedPairs(self._highlight_buttons) do
             local button = fn_button(self, index)
@@ -1256,7 +1386,7 @@ function Highlight.install()
                 this.ui.bookmark:showBookmarkDetails(index)
             end } })
         end
-        local ok, err = pcall(Highlight.openMenu, self, index, entries)
+        local ok, err = pcall(Highlight.openMenu, self, index, entries, { back = full and not index })
         if not ok then
             require("logger").warn("Aleph: highlight menu failed:", err)
             return original_menu(self, index)

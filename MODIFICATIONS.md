@@ -1,3 +1,16 @@
+## 2026-12-07 — 1.4.2 Selected text gets a menu like a highlight's
+
+- Selecting text used to open only the list of KOReader's buttons (two to a row), with no colours or styles: those were only on the menu of a highlight once made, or with KOReader's Highlight prompt setting on (a reader asked how to choose colours). Now selected text opens a menu like a highlight's (`aleph_highlight.lua`: `Highlight.openSelection`, `Highlight.selectionButtons`, `Highlight.openSelectionMore`; `actionsBuild`/`actionsAction` take `c.selection`): on a colour screen the highlight colours (Settings > Reader > Highlight menu), a tap saving the highlight in that colour (style used last, through `Highlight.saveChosen`) and opening the new highlight's menu; then Highlight (KOReader's own button, so the Highlight prompt setting still applies), Style (the style and colour sheet for a new highlight, which saves it when closed), the chosen buttons (Delete and Details left out: nothing is saved yet) and More, which opens the full list with a Back button. No arrows (they move a saved highlight).
+- The full list is still what a highlight's More opens. With "Aleph dialogs" off, KOReader's own menus as before.
+- Settings > Reader > Highlight menu: its description says it applies to both menus (new string, 5 languages; tr/t88.py, trx/x73.py, ru by hand).
+- Version becomes 1.4.2 (`_meta.lua`, the translations' headers). README.
+- Tests: test258 (the selection menu: buttons and order, black and white and colour, a colour tap, Highlight, Style, a tool, Note).
+
+## 2026-12-06 — 1.4.1 Author A–Z keeps a series in volume order
+
+- Library, sort by Author: inside one author, the books of a series now stay together in volume order (by series name, then number), and a book outside a series sorts by its title among them; before, they were listed by title, so the volumes came out of order (`aleph_local.lua`: `Local.withinAuthor`; also used by "Last name"). A reader suggested it. New test: test259.
+- Version becomes 1.4.1 (`_meta.lua`, the translations' headers).
+
 ## 2026-12-06 — 1.4.0 First stable release since 1.3.0
 
 - Version becomes 1.4.0 (`_meta.lua`, the translations' headers). Release notes, wiki, screenshots and the Buy Me a Coffee link are in the repository.
