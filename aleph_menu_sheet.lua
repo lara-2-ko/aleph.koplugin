@@ -31,16 +31,19 @@ local NAV = {
     { link = "collections", icon = "folder-open", label = function() return _("Collections") end, count = "collections" },
     { link = "genres", icon = "tag", label = function() return _("Genres") end, count = "genres" },
     { link = "history", icon = "clock", label = function() return _("History") end, count = "history" },
+    -- 1.4.101: only when books are hidden (the book page's menu).
+    { link = "hidden", icon = "eye-off", label = function() return _("Hidden books") end, count = "hidden",
+        when = function(d) return (d.counts.hidden or 0) > 0 end },
     -- Aleph modification, 2026-11-21: Calibre-Web, once a server is set.
     { link = "cweb", icon = "globe", label = function() return require("aleph_cweb").label(_("Calibre-Web")) end, count = "cweb",
         when = function() return require("aleph_cweb").configured() end },
 }
 
 -- The entries shown: those without a condition, and those whose holds.
-local function navList()
+local function navList(d)
     local out = {}
     for _i, entry in ipairs(NAV) do
-        if not entry.when or entry.when() then out[#out + 1] = entry end
+        if not entry.when or entry.when(d or { counts = {} }) then out[#out + 1] = entry end
     end
     return out
 end
@@ -52,6 +55,7 @@ local function currentPlace(browser)
         if p.series then return "series" end
         if p.author then return "authors" end
         if p.genre then return "genres" end
+        if p.hidden then return "hidden" end
         if p.ids and p.sort == "last_read" then return "history" end
         if p.search or p.ids then return nil end
         return "library"
@@ -66,19 +70,20 @@ end
 function MenuSheet.data(browser)
     local lib = browser.local_library
     local opened = 0
-    for _i, b in ipairs(lib.books) do if (b.last_open or 0) > 0 then opened = opened + 1 end end
+    for _i, b in ipairs(lib:visible(lib.books)) do if (b.last_open or 0) > 0 then opened = opened + 1 end end
     local on_home = browser.mode == "home"
     return {
         name = _("Dashboard"),
         clock = datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
-        books = #lib.books,
+        books = #lib.books - (lib.hiddenCount and lib:hiddenCount() or 0),
         counts = {
-            library = #lib.books,
+            library = #lib.books - (lib.hiddenCount and lib:hiddenCount() or 0),
             authors = count(lib:groups("authors")),
             series = count(lib:groups("series")),
             collections = count(lib:collections()),
             genres = count(lib:genres()),
             history = opened,
+            hidden = lib.hiddenCount and lib:hiddenCount() or 0,
         },
         on_home = on_home,
         place = currentPlace(browser),
@@ -108,7 +113,7 @@ local function navGrid(w, d, ncols)
     local cw = math.floor((iw - (ncols - 1) * gap) / ncols)
     local rh = px(50)
     local rows = {}
-    local NAV = navList()
+    local NAV = navList(d)
     for start = 1, #NAV, ncols do
         local cells = {}
         for index = start, math.min(#NAV, start + ncols - 1) do

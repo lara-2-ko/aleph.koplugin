@@ -111,8 +111,8 @@ local function readXlsx(path)
         local Archiver = require("ffi/archiver")
         local arc = Archiver.Reader:new()
         if not arc:open(path) then return nil end
-        local shared = arc:extractToMemory("xl/sharedStrings.xml")
-        local sheet = arc:extractToMemory("xl/worksheets/sheet1.xml")
+        local shared = require("aleph_zip_read").extract(arc, "xl/sharedStrings.xml")
+        local sheet = require("aleph_zip_read").extract(arc, "xl/worksheets/sheet1.xml")
         arc:close()
         if not sheet then return nil end
         return Import.parseSheet(shared, sheet)
@@ -426,6 +426,8 @@ function Import.apply(plan, lib)
                 b.finishedOn = ch.status == "read" and summary.modified or nil
             end
             if ch.rating then b.rating = ch.rating end
+            -- 1.4.90: Calibre-Web's entry of the book too.
+            if lib.touchState then lib:touchState(b) end
         end)
     end
     local Log = require("aleph_finished_log")

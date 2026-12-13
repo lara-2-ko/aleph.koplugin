@@ -90,7 +90,15 @@ end
 
 -- First-fit dense packing, row-major. Returns placed copies (with x, y), the
 -- number of rows used and the number of empty cells within those rows.
-function BoardLayout.pack(items, cols)
+-- 1.4.69: free placement. An item with `at` ({ x = column, y = row }, both
+-- from 0) is put there first, before the others flow around it, when it fits
+-- inside the columns (moved left if it would run over the edge), inside
+-- opts.max_rows when given, and does not overlap a pinned item placed before
+-- it; otherwise it flows like any other (nothing is lost, it only moves). The
+-- placed copies keep the items' order (placed[i] is items[i]); p.pinned marks
+-- the ones at their own place.
+function BoardLayout.pack(items, cols, opts)
+    opts = opts or {}
     local occ = {}
     local function free(r, c, w, h)
         for y = r, r + h - 1 do
@@ -103,29 +111,52 @@ function BoardLayout.pack(items, cols)
         end
         return true
     end
+    local function take(r, c, w, h)
+        for y = r, r + h - 1 do
+            occ[y] = occ[y] or {}
+            for xx = c, c + w - 1 do occ[y][xx] = true end
+        end
+    end
     local rows = 0
     local placed = {}
-    for _i, it in ipairs(items) do
-        local cw = math.min(it.cw, cols)
-        local done = false
-        local r = 0
-        while not done do
-            for x = 0, cols - cw do
-                if free(r, x, cw, it.rh) then
-                    for y = r, r + it.rh - 1 do
-                        occ[y] = occ[y] or {}
-                        for xx = x, x + cw - 1 do occ[y][xx] = true end
-                    end
-                    rows = math.max(rows, r + it.rh)
-                    local p = {}
-                    for k, v in pairs(it) do p[k] = v end
-                    p.cw, p.x, p.y = cw, x, r
-                    table.insert(placed, p)
-                    done = true
-                    break
-                end
+    local function put(i, it, cw, x, y, pinned)
+        take(y, x, cw, it.rh)
+        rows = math.max(rows, y + it.rh)
+        local p = {}
+        for k, v in pairs(it) do p[k] = v end
+        p.cw, p.x, p.y = cw, x, y
+        p.pinned = pinned or nil
+        placed[i] = p
+    end
+    -- The pinned ones first, in order.
+    for i, it in ipairs(items) do
+        local at = type(it.at) == "table" and it.at or nil
+        local ax, ay = at and tonumber(at.x), at and tonumber(at.y)
+        if ax and ay then
+            local cw = math.min(it.cw, cols)
+            ax = math.max(0, math.min(math.floor(ax), cols - cw))
+            ay = math.max(0, math.floor(ay))
+            if (not opts.max_rows or ay + it.rh <= opts.max_rows) and free(ay, ax, cw, it.rh) then
+                put(i, it, cw, ax, ay, true)
             end
-            r = r + 1
+        end
+    end
+    -- Then the rest, first fit.
+    for i, it in ipairs(items) do
+        if not placed[i] then
+            local cw = math.min(it.cw, cols)
+            local done = false
+            local r = 0
+            while not done do
+                for x = 0, cols - cw do
+                    if free(r, x, cw, it.rh) then
+                        put(i, it, cw, x, r, false)
+                        done = true
+                        break
+                    end
+                end
+                r = r + 1
+            end
         end
     end
     local holes = 0
@@ -134,7 +165,22 @@ function BoardLayout.pack(items, cols)
             if not (occ[y] and occ[y][x]) then holes = holes + 1 end
         end
     end
-    return { placed = placed, rows = rows, holes = holes }
+    return { placed = placed, rows = rows, holes = holes, occ = occ }
+end
+
+-- 1.4.69: whether any item has a place of its own.
+function BoardLayout.anyPinned(items)
+    for _i, it in ipairs(items or {}) do
+        if type(it.at) == "table" then return true end
+    end
+    return false
+end
+
+-- The most rows a page can have at the smallest row height.
+function BoardLayout.maxRows(g)
+    local r = 1
+    while BoardLayout.rowHeight(g, r + 1) >= g.min_row and r < 64 do r = r + 1 end
+    return r
 end
 
 function BoardLayout.rowHeight(g, rows)
@@ -151,21 +197,23 @@ function BoardLayout.fitPage(g, base, extras)
     local items = {}
     for _i, it in ipairs(base or {}) do table.insert(items, it) end
     local dropped = {}
-    while #items > 1 and BoardLayout.rowHeight(g, BoardLayout.pack(items, g.cols).rows) < g.min_row do
+    -- 1.4.69: a widget placed below the rows the screen can hold flows instead.
+    local popts = { max_rows = BoardLayout.maxRows(g) }
+    while #items > 1 and BoardLayout.rowHeight(g, BoardLayout.pack(items, g.cols, popts).rows) < g.min_row do
         table.insert(dropped, 1, table.remove(items))
     end
     for _i, ex in ipairs(extras or {}) do
-        local before = BoardLayout.pack(items, g.cols)
+        local before = BoardLayout.pack(items, g.cols, popts)
         local trial = {}
         for _i, it in ipairs(items) do table.insert(trial, it) end
         table.insert(trial, ex)
-        local after = BoardLayout.pack(trial, g.cols)
+        local after = BoardLayout.pack(trial, g.cols, popts)
         if (after.rows == before.rows or BoardLayout.rowHeight(g, after.rows) >= g.comfy_row)
                 and after.holes <= before.holes then
             items = trial
         end
     end
-    local packed = BoardLayout.pack(items, g.cols)
+    local packed = BoardLayout.pack(items, g.cols, popts)
     packed.row_h = math.min(g.max_row, BoardLayout.rowHeight(g, packed.rows))
     packed.grid_h = packed.rows * packed.row_h + math.max(0, packed.rows - 1) * g.gap
     packed.dropped = dropped

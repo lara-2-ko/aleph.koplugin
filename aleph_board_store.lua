@@ -21,6 +21,7 @@ Stored under board_layout (under another name before 1.1.46: aleph_migrate.lua m
 ]]
 
 local _ = require("aleph_gettext")
+local T = require("ffi/util").template
 
 local BoardColour = require("aleph_board_colour")
 
@@ -31,7 +32,11 @@ BoardStore.VERSION = 1
 BoardStore.PRESETS = { "reader", "stats", "library" }
 BoardStore.TILE_STYLES = { "outline", "soft", "ink" }
 BoardStore.COLOURS = BoardColour.SCHEMES
+-- Home's own four pages. 1.4.20: the reader can add pages after them (ids
+-- "page5", "page6"...), up to MAX_PAGES in all, and remove those again; the
+-- four can be emptied (an empty page is not shown outside Customize Home).
 BoardStore.PAGE_COUNT = 4
+BoardStore.MAX_PAGES = 8
 BoardStore.PAGE_IDS = { "home", "insights", "library", "decor" }
 
 local PAGE_NAMES = {
@@ -41,8 +46,31 @@ local PAGE_NAMES = {
     decor = function() return _("Decor") end,
 }
 
-function BoardStore.pageName(id)
-    return (PAGE_NAMES[id] or PAGE_NAMES.home)()
+-- 1.4.20: a page the reader added.
+function BoardStore.isAdded(id)
+    return type(id) == "string" and id:match("^page%d+$") ~= nil
+end
+
+-- The id for one more page: one past the highest number in use (from 5).
+function BoardStore.newPageId(pages)
+    local n = BoardStore.PAGE_COUNT
+    for _i, page in ipairs(pages or {}) do
+        local k = tonumber(type(page) == "table" and type(page.id) == "string" and page.id:match("^page(%d+)$") or nil)
+        if k and k > n then n = k end
+    end
+    return "page" .. (n + 1)
+end
+
+-- index: the page's place, for an added page's name ("Page 5").
+function BoardStore.pageName(id, index)
+    if PAGE_NAMES[id] then return PAGE_NAMES[id]() end
+    if BoardStore.isAdded(id) then return T(_("Page %1"), index or tonumber(id:match("%d+")) or "") end
+    return PAGE_NAMES.home()
+end
+
+-- How many pages `pages` has (the four when none are given).
+function BoardStore.count(pages)
+    return (type(pages) == "table" and #pages > 0) and #pages or BoardStore.PAGE_COUNT
 end
 
 -- The names of a list of pages, in order: the reader's own name for a page
@@ -61,12 +89,12 @@ end
 function BoardStore.pageNames(pages)
     local names = {}
     local own = ownNames()
-    for index = 1, BoardStore.PAGE_COUNT do
+    for index = 1, BoardStore.count(pages) do
         local page = pages and pages[index]
         local id = page and page.id or BoardStore.PAGE_IDS[index]
         local mine = own[id]
-        if mine == nil then mine = own[tostring(index)] end
-        names[index] = (type(mine) == "string" and mine ~= "") and mine or BoardStore.pageName(id)
+        if mine == nil and index <= BoardStore.PAGE_COUNT then mine = own[tostring(index)] end
+        names[index] = (type(mine) == "string" and mine ~= "") and mine or BoardStore.pageName(id, index)
     end
     return names
 end
@@ -76,7 +104,7 @@ function BoardStore.pinPageNames(pages)
     local own = ownNames()
     local names, moved = {}, false
     for k, v in pairs(own) do names[k] = v end
-    for index = 1, BoardStore.PAGE_COUNT do
+    for index = 1, math.min(BoardStore.PAGE_COUNT, BoardStore.count(pages)) do
         local key = tostring(index)
         local page = pages and pages[index]
         local id = page and page.id or BoardStore.PAGE_IDS[index]
@@ -103,11 +131,21 @@ function BoardStore.renamePage(index, name, pages)
     Prefs.set("page_names", next(names) and names or nil)
 end
 
+-- 1.4.20: an added page's own name goes with it.
+function BoardStore.forgetPageName(id)
+    local Prefs = require("aleph_prefs")
+    local stored = Prefs.get().page_names
+    if type(stored) ~= "table" or stored[id] == nil then return end
+    local names = {}
+    for k, v in pairs(stored) do if k ~= id then names[k] = v end end
+    Prefs.set("page_names", next(names) and names or nil)
+end
+
 -- The pages that are shown outside Customize Home: the ones with widgets.
 -- The first page always is, and so is `keep` (the page on screen).
 function BoardStore.shownPages(pages, keep)
     local out = {}
-    for index = 1, BoardStore.PAGE_COUNT do
+    for index = 1, BoardStore.count(pages) do
         local page = pages and pages[index]
         local items = page and (page.items or page.base) or nil
         local any = type(items) == "table" and #items > 0
@@ -237,6 +275,8 @@ local function readState(settings)
         colour = BoardColour.normalize(stored.colour),
         started = stored.started == true,
         custom = type(stored.custom) == "table" and stored.custom or {},
+        -- 1.4.69: each screen layout as it was before its first free placement.
+        before_free = type(stored.before_free) == "table" and stored.before_free or nil,
     }
     local valid_preset, valid_tiles = false, false
     for _i, p in ipairs(BoardStore.PRESETS) do valid_preset = valid_preset or p == state.preset end
@@ -270,7 +310,9 @@ function BoardStore.pages(settings, cols, has_light, landscape)
     if type(custom) == "table" and type(custom.pages) == "table" and #custom.pages > 0 then
         local pages = {}
         local starter = nil
-        for index = 1, BoardStore.PAGE_COUNT do
+        -- 1.4.20: the four, and the pages the reader added after them.
+        local count = math.min(BoardStore.MAX_PAGES, math.max(BoardStore.PAGE_COUNT, #custom.pages))
+        for index = 1, count do
             local page = custom.pages[index]
             -- A board saved before the Decor page existed gets it as it starts.
             -- A Decor page the reader emptied is saved, so it stays empty.
@@ -282,12 +324,31 @@ function BoardStore.pages(settings, cols, has_light, landscape)
             if type(page) == "table" and type(page.items) == "table" then
                 for _i, it in ipairs(page.items) do table.insert(items, storedItem(it)) end
             end
-            local id = type(page) == "table" and PAGE_NAMES[page.id] and page.id or BoardStore.PAGE_IDS[index]
+            local id = type(page) == "table" and (PAGE_NAMES[page.id] or BoardStore.isAdded(page.id)) and page.id
+                or BoardStore.PAGE_IDS[index] or BoardStore.newPageId(pages)
             pages[index] = { id = id, base = items, extras = {} }
         end
         return pages, true
     end
     return BoardStore.starterPages(cols, state.preset, has_light, landscape), false
+end
+
+-- 1.4.15: whether a widget of this type is on any page of any screen layout
+-- the reader saved (the Battery widget logs only while it is on Home).
+function BoardStore.hasType(settings, widget_type)
+    local state = readState(settings)
+    for _key, layout in pairs(state.custom) do
+        if type(layout) == "table" and type(layout.pages) == "table" then
+            for _i, page in pairs(layout.pages) do
+                if type(page) == "table" and type(page.items) == "table" then
+                    for _j, it in ipairs(page.items) do
+                        if type(it) == "table" and it.type == widget_type then return true end
+                    end
+                end
+            end
+        end
+    end
+    return false
 end
 
 -- Writes the reader's pages for one screen layout. Returns the new setting.
@@ -297,12 +358,56 @@ function BoardStore.withCustomPages(settings, cols, pages, landscape)
     for index, page in ipairs(pages) do
         local items = {}
         for _i, it in ipairs(page.items or page.base or {}) do
-            table.insert(items, { type = it.type, cw = it.cw, rh = it.rh, chrome = it.chrome, props = it.props, colour = it.colour })
+            -- 1.4.69: with its own place (free placement), when it has one.
+            local at = type(it.at) == "table" and tonumber(it.at.x) and tonumber(it.at.y)
+                and { x = math.floor(tonumber(it.at.x)), y = math.floor(tonumber(it.at.y)) } or nil
+            table.insert(items, { type = it.type, cw = it.cw, rh = it.rh, chrome = it.chrome, props = it.props, colour = it.colour, at = at })
         end
         out.pages[index] = { id = page.id, items = items }
     end
     state.custom[BoardStore.layoutKey(cols, landscape)] = out
     return state
+end
+
+-- A deep copy of a stored value (tables copied, the rest as it is).
+function BoardStore.copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = BoardStore.copy(x) end
+    return out
+end
+
+-- 1.4.69: the layout before free placement, kept once per screen layout.
+-- before: the stored layout ({ pages = ... }) or false for the starter pages.
+-- A layout already kept is not replaced (the way back is to the first one).
+function BoardStore.keepBeforeFree(state, cols, landscape, before)
+    local key = BoardStore.layoutKey(cols, landscape)
+    state.before_free = state.before_free or {}
+    if state.before_free[key] == nil then
+        state.before_free[key] = { at = os.time(), starter = before == false or nil,
+            pages = type(before) == "table" and BoardStore.copy(before.pages) or nil }
+    end
+    return state
+end
+
+-- The kept layout for this screen layout, or nil.
+function BoardStore.beforeFree(settings, cols, landscape)
+    local state = readState(settings)
+    return state.before_free and state.before_free[BoardStore.layoutKey(cols, landscape)] or nil
+end
+
+-- The state with the kept layout put back (and no longer kept), and true;
+-- or the state as it is and false when none is kept.
+function BoardStore.withBeforeFree(settings, cols, landscape)
+    local state = readState(settings)
+    local key = BoardStore.layoutKey(cols, landscape)
+    local kept = state.before_free and state.before_free[key]
+    if type(kept) ~= "table" then return state, false end
+    if kept.starter or type(kept.pages) ~= "table" then state.custom[key] = nil
+    else state.custom[key] = { pages = BoardStore.copy(kept.pages) } end
+    state.before_free[key] = nil
+    if next(state.before_free) == nil then state.before_free = nil end
+    return state, true
 end
 
 function BoardStore.withPreset(settings, preset)

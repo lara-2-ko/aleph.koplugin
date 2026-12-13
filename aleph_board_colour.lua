@@ -65,7 +65,7 @@ local HUE = {
     -- own families (they all fell back to blue): Today gold like Pick back
     -- up, This week violet like Series, This month rose like Word of the day,
     -- Goals and Diversity score gold like On device.
-    goal_day = "gold", goal_pages = "green", olympus = "gold", month_ring = "gold", goal_week = "violet", goal_month = "rose", goals = "gold", diversity = "gold",
+    goal_day = "gold", goal_pages = "green", olympus = "gold", booksheet = "blue", month_ring = "gold", goal_week = "violet", goal_month = "rose", goals = "gold", diversity = "gold",
     -- Reading DNA teal, Reading rhythm orange (green until 1.2.58), Year projection orange; Monthly
     -- challenge, Book bingo and Weather stay blue (named here so they are
     -- blue by choice, not by falling back).

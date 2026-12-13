@@ -124,7 +124,7 @@ function GoodreadsParser.parse_review_edit(html)
     shelf = GoodreadsParser.parse_chosen_exclusive(html)
       or GoodreadsParser.parse_read_status(html)
   end
-  return {
+  local out = {
     shelf             = shelf,
     rating            = rating and tonumber(rating) or 0,
     review_id         = review_id,
@@ -133,6 +133,22 @@ function GoodreadsParser.parse_review_edit(html)
     review_text       = review_text or "",
     notes             = notes or "",
   }
+  -- Aleph 1.4.62: Goodreads' new edit page (aleph_gr_review_page.lua):
+  -- the shelf, the readings and the review from its data, when the old
+  -- form's markers are not there.
+  if out.session_count == nil then
+    local ok, page = pcall(function() return require("aleph_gr_review_page").parse(html) end)
+    if ok and page then
+      out.shelf = page.shelf or out.shelf
+      out.session_count = page.session_count
+      out.review_id = page.review_id or out.review_id
+      if (out.rating or 0) == 0 then out.rating = page.rating or 0 end
+      out.review_text = page.review_text or out.review_text
+      out.notes = page.notes or out.notes
+      out.page = page
+    end
+  end
+  return out
 end
 
 --- Row id from GET /reading_sessions/new?book_id= (HTML table row fragment).

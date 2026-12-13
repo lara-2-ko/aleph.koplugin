@@ -34,7 +34,11 @@ end
 -- 1.3.933: the library's saved titles only say which files to look at; each
 -- of those is then judged by readProps(path), the file's own title and author
 -- (the saved ones can be from a file since replaced).
-function Dup.find(books, norm, authorKey, readProps)
+-- 1.4.27: idOf(path), when given, is the Calibre or Goodreads id Aleph sync
+-- knows the file by: copies with the same id are one book too, whatever their
+-- titles (sync sends only the one read last). Such a group whose titles
+-- differ is marked by_id and never cleared in bulk.
+function Dup.find(books, norm, authorKey, readProps, idOf)
     local Check = require("aleph_bookcheck")
     local Repair = require("aleph_repair")
     local seen, order = {}, {}
@@ -50,6 +54,17 @@ function Dup.find(books, norm, authorKey, readProps)
             local ft, fa = Repair.nameParts(b.path)
             if ft then mark("\2" .. norm(ft) .. "\1" .. authorKey(fa), b) end
         end
+    end
+    local ids = {}
+    if idOf then
+        local count = {}
+        for _i, b in ipairs(books or {}) do
+            if type(b.path) == "string" then
+                local id = idOf(b.path)
+                if type(id) == "string" and id ~= "" then ids[b] = id; count[id] = (count[id] or 0) + 1 end
+            end
+        end
+        for b, id in pairs(ids) do if count[id] > 1 then order[b] = true end end
     end
     local by, left, reads = {}, {}, 0
     for _i, b in ipairs(books or {}) do
@@ -89,6 +104,25 @@ function Dup.find(books, norm, authorKey, readProps)
     local groups = {}
     local all = {}
     for _k, list in pairs(by) do for _i, g in ipairs(list) do all[#all + 1] = g end end
+    -- 1.4.27: groups holding copies with one id become one (same author only:
+    -- a template's id shared by two books of different authors is not a copy).
+    local owner = {}
+    for _i, g in ipairs(all) do
+        local into
+        for _j, b in ipairs(g.copies) do
+            local h = ids[b] and owner[ids[b]]
+            while h and h.into do h = h.into end
+            if h and h ~= g and Check.sameAuthor(h.full, g.full) then into = h; break end
+        end
+        if into then
+            for _j, b in ipairs(g.copies) do table.insert(into.copies, b) end
+            into.by_id = true
+            g.into, g.copies = into, {}
+        end
+        for _j, b in ipairs(into and into.copies or g.copies) do
+            if ids[b] and not owner[ids[b]] then owner[ids[b]] = into or g end
+        end
+    end
     for _i, g in ipairs(all) do
         -- 1.3.935: when one copy is named exactly after this title, a file
         -- named after another ("Captive Prince" holding its second volume)
@@ -103,7 +137,7 @@ function Dup.find(books, norm, authorKey, readProps)
         end
         local named = false
         for _i, b in ipairs(exact) do named = named or Repair.nameParts(b.path) ~= nil end
-        if named and #rest > 0 then
+        if named and #rest > 0 and not g.by_id then
             for _i, b in ipairs(rest) do left[#left + 1] = { path = b.path, saved = b.title, holds = g.title } end
             g.copies = exact
         end
@@ -128,6 +162,7 @@ end
 -- (another format of the same book is left for the reader to judge).
 function Dup.extras(group)
     local keep, out = group.copies[1], {}
+    if group.by_id then return out end -- 1.4.27: titles differ: one at a time
     for i = 2, #group.copies do
         if ext(group.copies[i].path) == ext(keep.path) then out[#out + 1] = group.copies[i] end
     end
@@ -400,6 +435,9 @@ function Dup.open(plugin)
                 return Pages.propsFromOpf(Pages.epubOpf(path))
             end)
             if ok then return p end
+        end, function(path)
+            local ok, key = pcall(function() return require("aleph_cloud_sync").keptKey(path) end)
+            return ok and key or nil
         end)
         local trashed = Dup.trash()
         -- 1.3.94: crash.log shows what the tool found (first 25 groups, every file).
@@ -414,7 +452,7 @@ function Dup.open(plugin)
                 for _j, c in ipairs(groups[i].copies) do
                     parts[#parts + 1] = tostring(c.path) .. " [" .. tostring(c.title) .. "; " .. os.date("%d %b %H:%M", lfs.attributes(c.path, "modification") or 0) .. "; " .. tostring(c.size) .. " B]"
                 end
-                require("logger").info("Aleph: duplicate:", groups[i].title, "=", table.concat(parts, " | "))
+                require("logger").info("Aleph: duplicate:", groups[i].title, groups[i].by_id and "(same Calibre/Goodreads id)" or "", "=", table.concat(parts, " | "))
             end
         end)
         -- 1.3.935: said on screen, with what to do about it.
@@ -436,7 +474,8 @@ function Dup.open(plugin)
                 callback = function() removeList(all, function() show() end) end }
         end
         for _i, g in ipairs(groups) do
-            items[#items + 1] = { text = T(_("%1 — %2 (%3 copies)"), g.title, g.authors ~= "" and g.authors or "?", #g.copies),
+            local label = g.by_id and _("%1 — %2 (%3 copies with the same Calibre or Goodreads id: check which to keep)") or _("%1 — %2 (%3 copies)")
+            items[#items + 1] = { text = T(label, g.title, g.authors ~= "" and g.authors or "?", #g.copies),
                 callback = function() showGroup(g) end }
         end
         menu = Menu:new{ title = T(_("Duplicate books: %1"), #groups), item_table = items,

@@ -114,13 +114,15 @@ local function pill(o)
         bg = solid and INK.black or INK.white }, content)
 end
 
--- Five stars, each two tap targets: the left half of a star gives a half
--- star, the right half the whole star (the left half of the first star gives
--- half a star); tapping the current rating again clears it.
+-- Five stars, each two tap targets: the left part of a star gives a half
+-- star, the rest the whole star; tapping the current rating again clears it.
+-- 1.4.55: the half-star part is the left third of the star (was its left
+-- half): a tap on the middle of a star gave half a star, which looks almost
+-- like no change, so readers tapped again.
 local function starsRow(book, size, gap)
     local items = {}
     local rating = tonumber(book.rating) or 0
-    local half_w = math.floor(size / 2)
+    local half_w = math.floor(size / 3)
     for i = 1, 5 do
         local star
         if i <= rating then
@@ -203,7 +205,37 @@ local function standing(b, w)
     end
     if b.readStatus == "read" then
         local done = type(b.finishedOn) == "string" and b.finishedOn:sub(1, 10) or nil
-        return two(b.mark == "skimmed" and _("Skimmed") or _("Finished"), done)
+        local head = b.mark == "skimmed" and _("Skimmed") or _("Finished")
+        -- 1.4.56: a tap on it changes the finished day or adds a read again;
+        -- the reads again sit beside it, the latest with "+N" for the others,
+        -- and a tap lists them all.
+        local rereads = {}
+        if b.path or b.md5 then try(function() rereads = require("aleph_finished_log").rereadsOf(b) end) end
+        if #rereads == 0 then return UI.hit(two(head, done), { kind = "finished-menu" }) end
+        -- 1.4.61: Reread right after Finished (a fixed gap), not at the
+        -- middle of the column (the user: "too far away").
+        local gap = px(28)
+        local latest = rereads[1].day
+        if #rereads > 1 then latest = latest .. "  +" .. (#rereads - 1) end
+        local function natural(a, c)
+            local t1, t2 = text(a, { s = 14, b = true }), text(c or "", { s = 12 })
+            local nw = math.max(wOf(t1), wOf(t2))
+            if t1.free then t1:free() end
+            if t2.free then t2:free() end
+            return nw
+        end
+        local lw = math.min(natural(head, done), math.floor((w - gap) / 2))
+        local rw = math.max(px(40), w - lw - gap)
+        local function col(cw, a, c)
+            return vstack({ w = cw }, { text(a, { s = 14, b = true, w = cw }), text(c or "", { s = 12, col = INK.g3, w = cw }) })
+        end
+        local items = { hstack({ w = w, gap = gap }, {
+            UI.hit(col(lw, head, done), { kind = "finished-menu" }),
+            UI.hit(col(rw, _("Reread"), latest), { kind = "rereads-menu" }),
+        }) }
+        local r = remoteLine()
+        if r then items[#items + 1] = r end
+        return vstack({ w = w }, items)
     end
     if pct <= 0 then return two(remote and _("Not started here") or _("Not started"), nil) end
     local big = text(pct .. "%", { s = 26, b = true })
@@ -879,5 +911,8 @@ function Detail.buildCweb(br, m, b)
     return stack({ w = m.w, h = m.h, pad = { margin, margin, margin, margin }, gap = g }, items)
 end
 Detail._cleanDescription = cleanDescription
+
+Detail._starsRow = starsRow -- tests
+Detail._standing = standing -- tests
 
 return Detail

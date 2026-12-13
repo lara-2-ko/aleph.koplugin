@@ -371,7 +371,7 @@ ListView.RAIL_W = function() return px(30) + px(12) end
 -- this device, since it cannot open until the server is back.
 local function cover(book, w, h)
     local path = env and env.thumb and env.thumb(book) or nil
-    local dim = env and env.offline and not (env.on_device and env.on_device(book))
+    local dim = env and ((env.offline and not (env.on_device and env.on_device(book))) or (env.dim and env.dim(book))) or false
     if path then
         return BoardUI.cover(book, w, h, { path = path, border = math.max(1, px(0.75)), border_col = INK.gb, crop_tol = 0.3, plate = true, dim = dim })
     end
@@ -1097,6 +1097,7 @@ function ListView.build(ctx)
         rows = {}, row_seen = {}, row_list = {}, regions = {}, run = ctx.run, marks = ctx.marks,
         thumb = ctx.env and ctx.env.thumb, on_device = ctx.env and ctx.env.on_device,
         minutes_left = ctx.env and ctx.env.minutes_left, offline = ctx.env and ctx.env.offline, now = ctx.env and ctx.env.now,
+        dim = ctx.env and ctx.env.dim,
     }
     local ok, result = pcall(function()
         local f = ListView.frame(screen_w, screen_h, { toolbar = ctx.toolbar ~= nil })

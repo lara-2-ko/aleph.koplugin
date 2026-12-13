@@ -15,6 +15,7 @@ Over the book, a page at a glance and everything around it:
   bottom   the chapter and "Page 118 of 616 · 19%", the page grid (KOReader's
            own page browser) and search; a slider with ‹ and ›
              tap the slider        jump to that point of the book
+             slide along it        the page follows the finger (1.4.68)
              ‹ ›                   one page back or on; hold for the previous
                                    or next chapter
 
@@ -370,6 +371,45 @@ local function setFocus(page, n)
     page:refresh(Device:hasEinkScreen() and "partial" or "ui")
 end
 
+-- 1.4.68: sliding along the slider. The finger has to go down on the
+-- slider; the page follows it, the screen redrawn at most every DRAG_EVERY
+-- seconds with a fast refresh (e-ink), and once more where it is lifted.
+local DRAG_EVERY = 0.25
+local function clock()
+    local ok, t = pcall(function() return require("ffi/util").getTimestamp() end)
+    return ok and t or os.time()
+end
+local function onSlider(page, pos)
+    local area = pos and page:hitAt(pos)
+    return area and area.action and area.action.kind == "slider" or false
+end
+PageBrowser._onSlider = onSlider
+local function dragTo(page, x, final)
+    local span = page.slider_span
+    if not span then return end
+    local n = PageBrowser.pageAt(x, span.x0, span.w, page.total)
+    local drag = page.drag
+    if final then
+        if drag and drag.timer then UIManager:unschedule(drag.timer) end
+        page.drag = nil
+        if n ~= page.focus then page.focus = n end
+        page:refresh(Device:hasEinkScreen() and "partial" or "ui")
+        return
+    end
+    if not drag or n == page.focus then return end
+    page.focus = n
+    if drag.timer then return end
+    local now = clock()
+    local wait = math.max(0, DRAG_EVERY - (now - (drag.drawn or 0)))
+    drag.timer = function()
+        drag.timer = nil
+        drag.drawn = clock()
+        if page.drag == drag then page:refresh(Device:hasEinkScreen() and "fast" or "ui") end
+    end
+    UIManager:scheduleIn(wait, drag.timer)
+end
+PageBrowser._dragTo = dragTo
+
 local function goTo(ui, n)
     try(function() ui.link:addCurrentLocationToStack() end)
     ui:handleEvent(Event:new("GotoPage", n))
@@ -490,7 +530,28 @@ function PageBrowser.open(ui)
                 return true
             end
         end,
+        on_pan = function(p, ges)
+            if not p.drag then
+                if not onSlider(p, ges.start_pos or ges.pos) then return false end
+                p.drag = {}
+            end
+            if ges.pos then dragTo(p, ges.pos.x) end
+            return true
+        end,
+        on_pan_release = function(p, ges)
+            if not p.drag then return false end
+            dragTo(p, ges.pos and ges.pos.x or 0, true)
+            return true
+        end,
         on_swipe = function(p, ges)
+            -- 1.4.68: a quick slide along the slider ends where the finger left it.
+            if (ges.direction == "east" or ges.direction == "west") and onSlider(p, ges.pos) then
+                local x = ges.end_pos and ges.end_pos.x
+                if not x and ges.distance then x = ges.pos.x + (ges.direction == "west" and -ges.distance or ges.distance) end
+                p.drag = p.drag or {}
+                if x then dragTo(p, x, true) else p.drag = nil end
+                return true
+            end
             if ges.direction == "west" then setFocus(p, p.focus + 1) return true end
             if ges.direction == "east" then setFocus(p, p.focus - 1) return true end
             if ges.direction == "south" then p:close() return true end

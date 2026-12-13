@@ -954,7 +954,9 @@ function Decor.chapters(ctx, w, hh)
             local tt = timetable(iw, ih - lh1(13) - px(12) - foot, cs, line, ahead)
             if not tt then return skip("timetable needs three rows") end
             return padded(w, hh, {
-                head(iw, cs.book.title or "", text(BoardData.pctLabel(cs.book) or "", { s = 12, col = INK.g4 })),
+                -- 1.4.96: a long title ends in "…" (it made the timetable
+                -- give way to the horizontal line, 12 Dec).
+                head(iw, cs.book.title or "", text(BoardData.pctLabel(cs.book) or "", { s = 12, col = INK.g4 }), { data = true }),
                 space(nil, px(12)),
                 tt,
                 flex(0),

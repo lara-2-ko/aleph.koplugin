@@ -180,12 +180,24 @@ local function lookup(key)
     return catalog[key]
 end
 
+-- 1.4.102: a translation of KOReader's that has a placeholder (%1, %2...) the
+-- English text has not is not this text's: KOReader's Russian "Every minute"
+-- is a plural entry whose first form is "Каждую %1 минуту", and Settings →
+-- Home showed "%1". Aleph's own translation is used then.
+local function placeholdersFit(english, translated)
+    for d in tostring(translated):gmatch("%%(%d)") do
+        if not english:find("%" .. d, 1, true) then return false end
+    end
+    return true
+end
+M.placeholdersFit = placeholdersFit
+
 -- KOReader's translation when it has one, else Aleph's, else the English.
 local function translate(msgid)
     if type(msgid) ~= "string" or msgid == "" then return msgid end
     local ko = GetText(msgid)
     if type(ko) ~= "string" then ko = msgid end
-    if ko ~= msgid then return ko end
+    if ko ~= msgid and placeholdersFit(msgid, ko) then return ko end
     local s = lookup(msgid)
     if type(s) == "table" then s = s[0] end
     return s or msgid
@@ -205,7 +217,7 @@ end
 
 function M.pgettext(ctx, msgid)
     local ko = field("pgettext") and field("pgettext")(ctx, msgid) or msgid
-    if ko ~= msgid then return ko end
+    if ko ~= msgid and placeholdersFit(msgid, ko) then return ko end
     local s = lookup(ctx .. "\4" .. msgid)
     if type(s) == "string" then return s end
     return translate(msgid)

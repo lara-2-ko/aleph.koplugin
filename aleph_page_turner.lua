@@ -186,6 +186,24 @@ function PT.detach(ui)
     state.task, state.ui, state.level = nil, nil, nil
 end
 
+-- 1.4.100: the 5-minute look at the page turner's battery is not made while
+-- the device sleeps: stopped at sleep, one look 4 s after waking (when HID
+-- Passthrough has had time to reconnect), then every 5 minutes again.
+function PT.sleep()
+    if not state.task then return false end
+    pcall(function() require("ui/uimanager"):unschedule(state.task) end)
+    return true
+end
+function PT.wake()
+    if not (state.task and state.ui and state.ui.document) or state.absent then return false end
+    pcall(function()
+        local UIManager = require("ui/uimanager")
+        UIManager:unschedule(state.task)
+        UIManager:scheduleIn(4, state.task)
+    end)
+    return true
+end
+
 -- For tests.
 function PT._state() return state end
 function PT._reset()

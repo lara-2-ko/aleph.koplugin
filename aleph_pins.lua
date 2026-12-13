@@ -14,7 +14,9 @@ Keep a page, or a picture, at hand while you read.
        moves a zoomed picture, the zoom level goes back to the whole page.
        Arrows step through the pins, the expand icon (or the picture) opens a
        full screen view (KOReader's own image viewer), the corner arrow goes
-       to the page (Back returns), the bin removes the pin.
+       to the page (Back returns), the bin removes the pin. The turn arrow
+       (1.4.77) turns the picture a quarter each tap; the turn is kept with
+       the pin, in the drawer and in full screen.
   All pins: hold the badge, or use the "Aleph: pinned pages" gesture
        action: tap one to view it, the arrow to go to its page, hold to remove.
 
@@ -233,6 +235,37 @@ function Pins.remove(ui, index)
     changed(ui)
 end
 
+-- 1.4.77: a pin's rotation (pin.rot: 90, 180 or 270; none is upright), kept
+-- in the book's settings with the pin, so a sideways map stays turned.
+function Pins.rotation(pin)
+    local r = (tonumber(pin and pin.rot) or 0) % 360
+    if r % 90 ~= 0 then r = 0 end
+    return r
+end
+
+-- The bitmap turned by deg (the old one freed); as it was when it cannot be.
+function Pins.rotated(bb, deg)
+    deg = (tonumber(deg) or 0) % 360
+    if not bb or deg == 0 or not bb.rotatedCopy then return bb end
+    local ok, turned = pcall(bb.rotatedCopy, bb, deg)
+    if not ok or not turned then return bb end
+    if bb.free then bb:free() end
+    return turned
+end
+
+-- A quarter turn more for pin `index`, saved. Returns the new rotation.
+function Pins.rotate(ui, index)
+    local list = Pins.list(ui)
+    local pin = list[index]
+    if not pin then return 0 end
+    local r = (Pins.rotation(pin) + 90) % 360
+    pin.rot = r ~= 0 and r or nil
+    ui.doc_settings:saveSetting(KEY, list)
+    -- The copy kept for KOReader's Reset follows (aleph_pins_backup.lua).
+    pcall(Pins.keepCopy, ui)
+    return r
+end
+
 -- ----------------------------------------------------------- pictures
 -- done(bb): the pinned page as a bitmap of about w x h (a page is drawn by
 -- KOReader's page thumbnail machinery, in the background), or the pinned
@@ -264,8 +297,12 @@ function Pins.render(ui, pin, w, h, done)
         -- or a map can be tens of megabytes as a bitmap.
         local ok, bb = pcall(function() return require("ui/renderimage"):renderImageFile(file, false) end)
         bb = ok and bb or nil
-        if bb then bb = require("aleph_picture").shrink(bb, w, h) end
-        done(bb)
+        -- 1.4.77: turned as last chosen (kept no bigger than the box it
+        -- will fill once turned).
+        local rot = Pins.rotation(pin)
+        local sideways = rot == 90 or rot == 270
+        if bb then bb = require("aleph_picture").shrink(bb, sideways and h or w, sideways and w or h) end
+        done(Pins.rotated(bb, rot))
         return
     end
     local page = Pins.pageOf(ui, pin)
@@ -274,7 +311,8 @@ function Pins.render(ui, pin, w, h, done)
         -- ReaderThumbnail supplies a TileCacheItem, not a BlitBuffer.
         -- Copy its bitmap because the thumbnail cache owns the original.
         local bb = tile and tile.bb
-        done(bb and bb:copy() or nil)
+        -- 1.4.77: a pinned page can be turned too.
+        done(Pins.rotated(bb and bb:copy() or nil, Pins.rotation(pin)))
     end)
 end
 
@@ -595,6 +633,8 @@ local function drawerBuild(d, p, sw, sh)
     end
     local footer = BoardUI.hstack({ w = iw, h = px(40) }, {
         control("chevron-left", { kind = "prev" }), BoardUI.flex(0), control("corner-up-right", { kind = "goto" }),
+        -- 1.4.77: a quarter turn, remembered for this pin.
+        BoardUI.flex(0), control("rotate-cw", { kind = "rotate" }, 19),
         BoardUI.flex(0), control("trash", { kind = "remove" }), BoardUI.flex(0), control("chevron-right", { kind = "next" }),
     })
     local content = BoardUI.vstack({ w = pw, pad = pad }, {
@@ -631,6 +671,16 @@ local function drawerAction(d, p, action)
         state.cx, state.cy = Pins.clampCenter(state.cx, vx), Pins.clampCenter(state.cy, vy)
         -- The drawer changes size: repaint the page where it was.
         UIManager:setDirty("all", "ui")
+        p:refresh()
+    elseif k == "rotate" and pin then
+        Pins.rotate(ui, state.index)
+        -- The picture already drawn is turned too (no new decode); the
+        -- views made from it go first.
+        Picture.release(state)
+        local bb = state.thumbs[state.index]
+        if bb then state.thumbs[state.index] = Pins.rotated(bb, 90) end
+        resetView(state)
+        pcall(function() require("logger").info("Aleph: pins: picture turned to", Pins.rotation(pin), "degrees") end)
         p:refresh()
     elseif k == "zoom" then setZoom(d, zoomStep(state.zoom, action.dir))
     elseif k == "zoom-reset" then if state.zoom > 1 then setZoom(d, 1) end

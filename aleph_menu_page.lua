@@ -46,6 +46,11 @@ local MenuPage = InputContainer:extend{
     on_page_key = nil,
     -- function(page, action): a hold on a hit area (true when used).
     on_hold = nil,
+    -- 1.4.68: function(page, ges): a finger moving (ges.pos where it is now,
+    -- ges.start_pos where it went down), and lifted after moving slowly
+    -- (ges.pos where it was lifted). Only for pages that ask.
+    on_pan = nil,
+    on_pan_release = nil,
     name = "aleph_menu_page",
 }
 
@@ -82,6 +87,10 @@ function MenuPage:init()
     }
     if self.on_hold then
         self.ges_events.HoldPage = { GestureRange:new{ ges = "hold", range = self.dimen } }
+    end
+    if self.on_pan then
+        self.ges_events.PanPage = { GestureRange:new{ ges = "pan", range = self.dimen } }
+        self.ges_events.PanReleasePage = { GestureRange:new{ ges = "pan_release", range = self.dimen } }
     end
     self.key_events = self.key_events or {}
     if Device:hasKeys() then
@@ -225,6 +234,15 @@ function MenuPage:onTapPage(_, ges)
         self:close()
     end
     return true
+end
+
+function MenuPage:onPanPage(_, ges)
+    if self.on_pan and ges then return self.on_pan(self, ges) and true or false end
+    return false
+end
+function MenuPage:onPanReleasePage(_, ges)
+    if self.on_pan_release and ges then return self.on_pan_release(self, ges) and true or false end
+    return false
 end
 
 function MenuPage:onHoldPage(_, ges)

@@ -58,6 +58,7 @@ CL.RETRY_AFTER = 5 * 60
 CL.MIN_FREE_KB = 90 * 1024   -- the background read stops below this
 CL.START_KB = 140 * 1024     -- and does not start below this
 CL.START_SMALL_KB = 200 * 1024  -- on a device with little memory (1.3.32)
+CL.RETRY_MAX = 60 * 60       -- 1.4.100: failed reads wait 5, 10, 20, 40, then 60 minutes at most
 CL.KILLED_RETRY = 30 * 60    -- after a read the system stopped (memory), not again on its own before this
 CL.FULL_EVERY = 7 * 86400    -- a full read once a week, or when asked for
 CL.MAX_NEW_PAGES = 25        -- more new books than these pages: all of it again
@@ -463,21 +464,65 @@ CL._genresOf = genresOf
 
 -- e: a book as the background process kept it (1.3.25: rating, series
 -- and series_index taken from Calibre's lines already; no description).
-local function record(e, i, total, real_dates, series, idx)
-    local best = CW.bestFile(e)
-    local s = series and e.uuid and series[e.uuid]
-    local b = {
-        id = idOf(e, i), cw = e, title = e.title ~= "" and e.title or "?", authors = e.authors or {},
-        series = (e.series and e.series ~= "" and e.series) or (s and s.name) or nil,
-        seriesIndex = e.series_index or (s and s.index) or nil,
+-- 1.4.103: a book of the catalogue keeps only what is its own (id, its
+-- entry, its place in the list, and what this device adds); the rest is read
+-- from its entry when asked for (RECORD). 8,292 books took about 9 MB as
+-- full records beside their entries' 8.5 MB; lean, about 1.5 MB. A table
+-- read once (genres, props) is then kept. Code that copies a book field by
+-- field (Home's widgets) asks RECORD.__aleph_fields for the rest.
+local function seriesOf(e)
+    local all = catalogue and catalogue.series
+    return all and e.uuid and all[e.uuid] or nil
+end
+local function bestOf(t)
+    local best = rawget(t, "~best")
+    if best == nil then
+        best = CW.bestFile(rawget(t, "cw")) or false
+        rawset(t, "~best", best)
+    end
+    return best or nil
+end
+local FROM_ENTRY = {
+    title = function(_t, e) return (e.title and e.title ~= "") and e.title or "?" end,
+    authors = function(_t, e) return e.authors or {} end,
+    series = function(_t, e)
+        if e.series and e.series ~= "" then return e.series end
+        local s = seriesOf(e)
+        return s and s.name or nil
+    end,
+    seriesIndex = function(_t, e)
+        if e.series_index then return e.series_index end
+        local s = seriesOf(e)
+        return s and s.index or nil
+    end,
+    rating = function(_t, e) return e.rating end,
+    year = function(_t, e) return e.year end,
+    genres = function(t, e) local g = genresOf(e.tags); rawset(t, "genres", g); return g end,
+    props = function(t, e) local p = { language = e.language, publisher = e.publisher }; rawset(t, "props", p); return p end,
+    format = function(t) local best = bestOf(t); return best and best.ext and best.ext:upper() or nil end,
+    size = function(t) local best = bestOf(t); return best and best.size or nil end,
+    last_open = function() return 0 end,
+    progressPercentage = function() return 0 end,
+    readStatus = function() return "unread" end,
+    added_real = function() return false end,
+}
+local RECORD = { __index = function(t, k)
+    local f = FROM_ENTRY[k]
+    if not f then return nil end
+    return f(t, rawget(t, "cw"))
+end }
+RECORD.__aleph_fields = {}
+for k in pairs(FROM_ENTRY) do table.insert(RECORD.__aleph_fields, k) end
+table.sort(RECORD.__aleph_fields)
+CL.RECORD = RECORD
+
+local function record(e, i, total, real_dates, series, idx) -- luacheck: ignore series
+    local b = setmetatable({
+        id = idOf(e, i), cw = e,
         -- In the list's order, newest first; the date itself when it is one.
         added = real_dates and e.updated or ((catalogue and catalogue.at or os.time()) - i),
-        added_real = real_dates and e.updated and true or false,
-        last_open = 0, progressPercentage = 0, readStatus = "unread",
-        rating = e.rating, format = best and best.ext:upper() or nil, size = best and best.size or nil,
-        genres = genresOf(e.tags), year = e.year,
-        props = { language = e.language, publisher = e.publisher },
-    }
+    }, RECORD)
+    if real_dates and e.updated then b.added_real = true end
     local m = CW.match(e, idx)
     local path = m and m.path
     if not path then
@@ -549,7 +594,11 @@ function CL.library(browser)
         built = nil
         if browser and not browser.closed then browser:updateItems() end
     end)
-    local rev = browser and browser.local_library and browser.local_library.revision or 0
+    -- 1.4.89: the shape of this device's library (which books, where), not
+    -- its revision: a star or a status no longer makes all 8,292 books again
+    -- (CL.localChanged brings the book's entry up to date in place).
+    local loc = browser and browser.local_library
+    local rev = loc and (loc.shape or loc.revision) or 0
     local key = table.concat({ tostring(catalogue), tostring(local_books), #local_books, rev, tostring(idx.uuid), tostring(next(downloaded) ~= nil) }, "|")
     if built and built.key == key then return built.lib end
     local entries = catalogue.books
@@ -564,6 +613,28 @@ function CL.library(browser)
     pcall(function() require("logger").info("Aleph: Calibre-Web: library made from the catalogue in", clockMs() - t0,
         "ms,", #books, "books", was_built and "(made again)" or "") end)
     return lib
+end
+
+-- 1.4.89: a book of this device changed state (stars, status, place, or
+-- its entry made again as it closed): the library's entries matched to it
+-- take it, and the device index points at it. Returns how many.
+function CL.localChanged(lb)
+    if not (lb and type(lb.path) == "string") then return 0 end
+    pcall(function() CW.indexReplace(lb) end)
+    if not built then return 0 end
+    local n = 0
+    for _i, b in ipairs(built.lib.books) do
+        local cur = b.local_book
+        if cur and (cur == lb or cur.path == lb.path) then
+            b.local_book = lb
+            b.readStatus, b.progressPercentage = lb.readStatus, lb.progressPercentage
+            b.last_open, b.lastReadAt, b.finishedOn = lb.last_open, lb.lastReadAt, lb.finishedOn
+            b.highlights, b.md5 = lb.highlights, lb.md5
+            b.rating = lb.rating or (b.cw and b.cw.rating) or nil
+            n = n + 1
+        end
+    end
+    return n
 end
 
 -- 1.3.95: the catalogue's entries (read first if need be), or nil.
@@ -841,6 +912,14 @@ local function wantsSeries(books)
 end
 CL._wantsSeries = wantsSeries
 
+-- 1.4.100: the wait after `fails` failed reads in a row.
+function CL.retryAfter(fails)
+    local n = math.max(1, tonumber(fails) or 1)
+    return math.min(CL.RETRY_MAX, CL.RETRY_AFTER * 2 ^ (n - 1))
+end
+-- For tests.
+function CL._state() return state end
+
 -- Reads the catalogue again in the background. done(ok) on the main side.
 function CL.sync(force, done, progress)
     local c = metaOf()
@@ -1040,6 +1119,7 @@ function CL.sync(force, done, progress)
             if type(got) == "table" and got.same then
                 os.remove(out)
                 state.checked_at, state.err, state.failed_at, state.retry_after = os.time(), nil, nil, nil
+                state.fails = nil
                 pcall(function() require("logger").info("Aleph: Calibre-Web: nothing new") end)
                 if done then done(true) end
             elseif type(got) == "table" and got.ready then
@@ -1065,12 +1145,14 @@ function CL.sync(force, done, progress)
                 loaded = false
                 load()
                 if not catalogue then
-                    state.err, state.failed_at = "network", os.time()
+                    state.fails = (state.fails or 0) + 1
+                    state.err, state.failed_at, state.retry_after = "network", os.time(), CL.retryAfter(state.fails)
                     if done then done(false) end
                     return
                 end
                 dropDescriptions(catalogue.gen)
                 state.checked_at, state.err, state.failed_at, state.retry_after = nil, nil, nil, nil
+                state.fails = nil
                 if got.added then
                     say("added to the saved list:", got.added, "new,", got.changed, "changed,", got.removed, "gone;",
                         #catalogue.books, "books, in", os.time() - started, "s")
@@ -1084,12 +1166,15 @@ function CL.sync(force, done, progress)
                 os.remove(out); os.remove(nextFile); os.remove(nextFile .. ".bin")
                 local code = type(got) == "table" and got.code or nil
                 state.err, state.err_code = late and "network" or CW._why(code), code
-                state.failed_at, state.retry_after = os.time(), nil
+                -- 1.4.100: each failure in a row doubles the wait before Aleph
+                -- tries again by itself (a tap on Sync still reads at once).
+                state.fails = (state.fails or 0) + 1
+                state.failed_at, state.retry_after = os.time(), CL.retryAfter(state.fails)
                 -- 1.3.32: no answer at all (not too long, no error written):
                 -- the system stopped the process, nearly always for memory.
                 -- Said so, and not tried again on its own for half an hour.
                 local killed = not late and got == nil
-                if killed then state.err, state.err_code, state.retry_after = "killed", nil, CL.KILLED_RETRY end
+                if killed then state.err, state.err_code, state.retry_after = "killed", nil, CL.KILLED_RETRY; state.fails = state.fails - 1 end
                 pcall(function() require("logger").warn("Aleph: Calibre-Web: catalogue not read:",
                     killed and ("the background process was stopped (memory, most likely); " .. require("aleph_mem").describe() .. " left")
                     or (tostring(code) .. " " .. tostring(got and got.err or (late and "too long" or "")))) end)

@@ -62,6 +62,16 @@ end
 
 -- The newest of a full sync and a book sent by itself.
 function Status.summary()
+    -- 1.4.6: while BookOrbit sync is on, the widget is about BookOrbit: when
+    -- it last synced and whether that worked.
+    local BoPrefs = require("aleph_bo_prefs")
+    local bo = BoPrefs.raw()
+    if BoPrefs.syncOn(bo) then
+        local ok_rec, err_rec = bo.last_sync, bo.last_error
+        local last = ok_rec
+        if err_rec and (not ok_rec or (err_rec.at or 0) >= (ok_rec.at or 0)) then last = err_rec end
+        return { on = true, at = last and last.at, ok = last == nil or last == ok_rec, waiting = 0, bookorbit = true }
+    end
     local log = Status.log()
     local last = log.books
     if log.send and (not last or log.send.at > last.at) then last = log.send end
@@ -90,7 +100,7 @@ function Status.report(now)
     local folder
     pcall(function() folder = require("aleph_cloud_sync").describe() end)
     add(_("Aleph sync") .. ": " .. (on and _("on") or _("off")))
-    if folder then add(_("Dropbox folder: ") .. folder) end
+    if folder then add(_("Sync folder: ") .. folder) end
     local online = false
     pcall(function() online = require("ui/network/manager"):isConnected() and true or false end)
     add(_("Wi-Fi") .. ": " .. (online and _("connected") or _("not connected")))

@@ -11,6 +11,15 @@ local Board = WidgetContainer:extend{ name = "aleph", is_doc_only = false }
 try(function() require("aleph_startup") end)
 try(function() require("aleph_redraw_watch").install(UIManager) end)
 try(function() require("aleph_keyboard_guard").install() end)
+-- 1.4.73: Lua tidied before KOReader starts a background process (aleph_mem.lua).
+try(function() require("aleph_mem").guardForks() end)
+-- 1.4.102: a Kindle firewall port left open by a Goodreads or Dropbox connect
+-- screen (KOReader stopped while it listened) is closed (aleph_goodreads.lua).
+try(function()
+    if G_reader_settings:readSetting("aleph_firewall_port") ~= nil then
+        require("aleph_goodreads").closeLeftoverPort()
+    end
+end)
 
 -- Opening the board over the file browser, at startup and after a book is
 -- closed. Done the way ZenOS takes over the browser: a class-level hook on
@@ -109,9 +118,22 @@ end
 local FileManager = require("apps/filemanager/filemanager")
 if not FileManager._aleph_hooked then
     FileManager._aleph_hooked = true
+    -- 1.4.98 (aleph_fm_path.lua): under Home, the file browser is not
+    -- left in KOReader's cache folder (kindle.koplugin's converted books),
+    -- where the Cover browser opened each new book again for its cover.
+    local function awayFromCache(path, focused_file)
+        if not wantsBoard() then return path, focused_file end
+        local ok, home = pcall(function() return require("aleph_fm_path").instead(path, focused_file) end)
+        if ok and home then
+            logger.info("Aleph: file browser opens in the home folder, not in KOReader's cache:", tostring(path or focused_file))
+            return home, nil
+        end
+        return path, focused_file
+    end
     local original_showFiles = FileManager.showFiles
-    function FileManager:showFiles(...)
-        local result = original_showFiles(self, ...)
+    function FileManager:showFiles(path, focused_file, ...)
+        path, focused_file = awayFromCache(path, focused_file)
+        local result = original_showFiles(self, path, focused_file, ...)
         openOver(FileManager.instance)
         fileBrowserStarted(FileManager.instance)
         return result
@@ -120,6 +142,13 @@ if not FileManager._aleph_hooked then
     -- included, before anything else is drawn (a second or more), though
     -- the board covers it. While the board is up, the browser only learns
     -- the new size; it is rebuilt when the board closes.
+    local original_reinit = FileManager.reinit
+    if original_reinit then
+        function FileManager:reinit(path, focused_file, ...)
+            if path or focused_file then path, focused_file = awayFromCache(path, focused_file) end
+            return original_reinit(self, path, focused_file, ...)
+        end
+    end
     local original_rotate = FileManager.rotate
     function FileManager:rotate(...)
         local plugin = rawget(self, "aleph") or (self.modules and self.modules.aleph)
@@ -163,7 +192,20 @@ function Board:init()
     Dispatcher:registerAction("aleph_pins", { category = "none", event = "ShowAlephPins", title = _("Aleph: pinned pages"), reader = true })
     Dispatcher:registerAction("aleph_page_browser", { category = "none", event = "ShowAlephPageBrowser", title = _("Aleph: page browser"), reader = true })
     Dispatcher:registerAction("aleph_xray", { category = "none", event = "ShowAlephXray", title = _("Aleph: X-Ray"), reader = true })
+    -- 1.4.15: the Battery widget's details page, also for gestures.
+    Dispatcher:registerAction("aleph_battery", { category = "none", event = "ShowAlephBattery", title = _("Aleph: battery details"), general = true })
     Dispatcher:registerAction("aleph_this_book", { category = "none", event = "ShowAlephThisBook", title = _("Aleph: this book"), reader = true })
+    -- 1.4.6: BookOrbit sync (aleph_bo_controller.lua), only while it is on:
+    -- a module of the reader or file browser, so it hears what BookOrbit's
+    -- own plugin hears (a book opened or closed, page turns, sleep, Wi-Fi).
+    if require("aleph_bo_prefs").syncOn() then
+        try(function() require("aleph_bo_controller").attach(self.ui, self.path) end)
+    end
+    -- 1.4.13: The Booksheet's Want to read can also add to Goodreads
+    -- (aleph_booksheet_gr.lua; only with The Booksheet installed).
+    try(function() require("aleph_booksheet_gr").install() end)
+    -- 1.4.15: the battery log, only while the Battery widget is on Home.
+    try(function() require("aleph_battery").start() end)
     -- Gestures bound to the old action names, and the old folder left installed.
     local ui = self.ui
     UIManager:nextTick(function()
@@ -246,17 +288,48 @@ pcall(function() require("aleph_docwatch").install() end)
 function Board:addToMainMenu(items)
     items.aleph = { text = "Aleph", callback = function() self:onShowAleph() end }
     -- 1.3.75: books on the device twice, with a way to delete the extra copies.
-    items.aleph_duplicates = { text = _("Find duplicate books"),
+    -- 1.4.11: places asked of KOReader's menu (sorting_hint), instead of the
+    -- first tab with "NEW:": the clean-up tools in Tools > More tools, Aleph
+    -- sync in Tools, next to KOReader's own sync features.
+    items.aleph_duplicates = { text = _("Find duplicate books"), sorting_hint = "more_tools",
         callback = function() try(function() require("aleph_duplicates").open(self) end) end }
     -- 1.3.95: files that hold another book (Update all of 1.3.92 and before).
-    items.aleph_repair = { text = _("Fix wrongly updated books"),
+    items.aleph_repair = { text = _("Fix wrongly updated books"), sorting_hint = "more_tools",
         callback = function() try(function() require("aleph_repair").open(self) end) end }
     -- Aleph's own Dropbox sync between e-readers (aleph_cloud_sync.lua).
     items.aleph_cloud = {
-        text = _("Aleph sync (Dropbox)"),
+        text = _("Aleph sync (Dropbox, WebDAV)"),
+        sorting_hint = "tools",
         sub_item_table = {
+            -- 1.4.7: Aleph's own Dropbox app: a QR code, Allow on the phone.
+            { text = _("Connect Dropbox"),
+              keep_menu_open = true,
+              callback = function(menu) require("aleph_dropbox_connect").open(self.ui, function()
+                  if menu and menu.updateItems then menu:updateItems() end
+              end) end },
+            -- 1.4.84: a WebDAV server (Nextcloud, Koofr, a NAS…), aleph_webdav_connect.lua.
+            { text = _("Connect WebDAV"),
+              keep_menu_open = true,
+              callback = function(menu) require("aleph_webdav_connect").open(self.ui, function()
+                  if menu and menu.updateItems then menu:updateItems() end
+              end) end },
+            -- 1.4.9: Aleph forgets its Dropbox sign-in (and Dropbox withdraws it).
+            -- 1.4.84: or the WebDAV server's (nothing sent anywhere).
             { text_func = function()
-                  return _("Dropbox folder: ") .. require("aleph_cloud_sync").describe()
+                  local s = G_reader_settings:readSetting("aleph_cloud_server")
+                  return type(s) == "table" and s.type == "webdav" and _("Disconnect WebDAV") or _("Disconnect Dropbox")
+              end,
+              enabled_func = function() return G_reader_settings:readSetting("aleph_cloud_server") ~= nil end,
+              keep_menu_open = true,
+              callback = function(menu)
+                  local s = G_reader_settings:readSetting("aleph_cloud_server")
+                  local mod = type(s) == "table" and s.type == "webdav" and "aleph_webdav_connect" or "aleph_dropbox_connect"
+                  require(mod).askDisconnect(function()
+                      if menu and menu.updateItems then menu:updateItems() end
+                  end)
+              end },
+            { text_func = function()
+                  return _("Sync folder: ") .. require("aleph_cloud_sync").describe()
               end,
               keep_menu_open = true,
               callback = function(menu) require("aleph_cloud_sync").pick(function()
@@ -334,6 +407,7 @@ function Board:onShowAleph(quiet)
 end
 -- Aleph modification, 2026-11-29: the library as a book picker, for other
 -- plugins (Olympus's incubator): opts = { title, on_pick = function(path), on_cancel = function() }.
+-- 1.4.21: opts.all lists the whole library (the Reading goal page).
 -- It lists the books being read; a tap hands the book's path to on_pick and
 -- closes Aleph. Back gives it up. True when it opened.
 function Board:pickBook(opts)
@@ -356,6 +430,18 @@ function Board:pickBook(opts)
     end
     try(function() require("aleph_shelf_guard").keep(picker) end)
     return true
+end
+-- Aleph 1.4.3: a book's page count as its page in Aleph shows it, for other
+-- plugins (Olympus): Calibre's (#pages, from metadata.opf, the EPUB's OPF or
+-- metadata.calibre), or nil when Calibre has none (then KOReader's own count,
+-- which depends on the font, is the plugin's to use). Returns n, "calibre".
+function Board:bookPages(path)
+    if type(path) ~= "string" or path == "" then return nil end
+    local ok, pages = pcall(function() return require("aleph_pages").of({ path = path }) end)
+    if ok and type(pages) == "table" and pages.calibre and tonumber(pages.pages) and pages.pages > 0 then
+        return math.floor(pages.pages), "calibre"
+    end
+    return nil
 end
 -- The board's page for a book, over the reader. True when it was shown.
 function Board:showBookPage(path)
@@ -444,7 +530,13 @@ function Board:onDocSettingsItemsChanged(file, doc_settings)
     try(function() require("aleph_gr").docChanged(self.ui, file, doc_settings) end)
 end
 -- Back online: what waits for Goodreads is sent.
+-- 1.4.15: the battery log notes charging and Wi-Fi changes (aleph_battery.lua).
+function Board:onCharging() try(function() require("aleph_battery").event() end) end
+function Board:onNotCharging() try(function() require("aleph_battery").event() end) end
+function Board:onNetworkDisconnected() try(function() require("aleph_battery").event() end) end
+function Board:onShowAlephBattery() try(function() require("aleph_battery").open() end) return true end
 function Board:onNetworkConnected()
+    try(function() require("aleph_battery").event() end)
     -- 1.3.37: Aleph sync: waiting books go up, a book opened offline is looked up.
     if G_reader_settings:readSetting("aleph_cloud_server") then
         try(function() require("aleph_cloud_sync").onNetworkConnected(self.ui) end)
@@ -529,6 +621,9 @@ function Board:onCloseDocument()
     -- The book's entry in the library, made again from the reader's own
     -- settings: Home is right the first time it is drawn after the book,
     -- with no scan of the whole library (aleph_local.lua).
+    -- 1.4.89: its cover, made now from the open book if it has none yet, so
+    -- Home shows it at once (no wait for memory).
+    try(function() require("aleph_local").coverOnClose(self.ui) end)
     try(function() require("aleph_local").refreshClosing(self.ui) end)
     require("aleph_board_data").invalidateLocal()
     if quitting then saveIndexLater() end
@@ -542,9 +637,17 @@ end
 -- lines stops, and starts again on waking (the page is painted again then).
 -- Neither is consumed: KOReader and the other plugins hear them too.
 function Board:onSuspend()
+    -- 1.4.25: for Home's minute check, which did not hear the sleep while a
+    -- book was open over it ("the screen was blocked for 849 s").
+    try(function() require("aleph_mem").slept_at = os.time() end)
+    try(function() require("aleph_battery").event("sleep") end)
     if self.ui and self.ui.document then
         try(function() require("aleph_bookends").disarm(self.ui) end)
     end
+    -- 1.4.100: the 10-minute memory tidy and the page turner's 5-minute look
+    -- wait until the device wakes (only loaded modules are asked).
+    try(function() local Mem = package.loaded["aleph_mem"]; if Mem and Mem.pauseWatch then Mem.pauseWatch() end end)
+    try(function() local PT = package.loaded["aleph_page_turner"]; if PT and PT.sleep then PT.sleep() end end)
     try(function() require("aleph_mem").report("going to sleep") end)
     -- 1.3.38: Goodreads: the open book's exact percentage before sleeping.
     if self.ui and self.ui.document then
@@ -561,10 +664,13 @@ function Board:onSuspend()
     saveIndexLater()
 end
 function Board:onResume()
+    try(function() require("aleph_battery").event("wake") end)
     try(function() require("aleph_mem").report("woke up") end)
     if self.ui and self.ui.document then
         try(function() require("aleph_bookends").arm(self.ui) end)
     end
+    try(function() local Mem = package.loaded["aleph_mem"]; if Mem and Mem.resumeWatch then Mem.resumeWatch() end end)
+    try(function() local PT = package.loaded["aleph_page_turner"]; if PT and PT.wake then PT.wake() end end)
     -- Night mode by the clock (Settings > Home > Night profile): a period
     -- that started while the device slept is set now.
     try(function() require("aleph_night").checkSchedule() end)

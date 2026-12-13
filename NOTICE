@@ -33,6 +33,19 @@ aleph_*.lua); aleph_migrate.lua carries settings, library index, cache,
 gestures and pins over from the old names. Notices in this folder that say
 Reading Board refer to the same fork.
 
+BookOrbit sync (from 1.4.6): the files aleph_bo_*.lua (except
+aleph_bo_controller, aleph_bo_prefs, aleph_bo_settings and the small
+stand-ins aleph_bo_gettext, aleph_bo_toast, aleph_bo_dialog_ui,
+aleph_bo_sync_sheet and aleph_bo_book_sheet) are BookOrbit's KOReader plugin
+code (bookorbit.koplugin 2.5.0), renamed aleph_bo_* and otherwise unchanged
+apart from the lines marked "Aleph:". aleph_bo_controller.lua is BookOrbit's
+main.lua with what is not sync left out. They are under BookOrbit's licence
+and additional terms, like the rest of this fork.
+
+Battery widget (from 1.4.15): aleph_battery.lua and the Battery widget in
+aleph_board_widgets.lua are after mdgalati's battery log and widget (GitHub
+issue 14), shared to use and change freely under this plugin's licence.
+
 Literary clock: the quotes in aleph_literary_clock/en/ come from the
 Literature Clock collection (The Guardian's readers, JohannesNE, Carlos
 Bonadeo; converted by readinpixels' Literary Clock) and are shared under

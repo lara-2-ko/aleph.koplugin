@@ -244,6 +244,18 @@ function Bookends.state(ui)
     try(function() s.pages = ui.document:getPageCount() end)
     s.page, s.pages = tonumber(s.page), tonumber(s.pages)
     if s.page and s.pages and s.pages > 0 then s.percent = s.page / s.pages end
+    -- 1.4.35: with KOReader's stable page numbers on (publisher's or
+    -- synthetic ones), the page items show them, as KOReader's status bar
+    -- does; the percentage and times still go by the pages on screen.
+    try(function()
+        local pm = ui.pagemap
+        if pm and pm:wantsPageLabels() then
+            local here, last = pm:getCurrentPageLabel(true), pm:getLastPageLabel(true)
+            if here ~= nil and here ~= "" and last ~= nil and last ~= "" then
+                s.page_label, s.pages_label = tostring(here), tostring(last)
+            end
+        end
+    end)
     -- (nothing at all after the last chapter's last page: no number then)
     try(function() s.chapter_left = tonumber((ui.toc:getChapterPagesLeft(s.page))) end)
     try(function() s.chapter = ui.toc:getTocTitleByPage(s.page) end)
@@ -269,8 +281,10 @@ function Bookends.value(id, s, ui)
     if id == "progress" then
         if s.percent then return { text = floor(s.percent * 100 + 0.5) .. "%" } end
     elseif id == "page" then
+        if s.page_label then return { text = s.page_label .. " / " .. s.pages_label } end
         if s.page and s.pages then return { text = s.page .. " / " .. s.pages } end
     elseif id == "page_of" then
+        if s.page_label then return { text = T(_("Page %1 of %2"), s.page_label, s.pages_label) } end
         if s.page and s.pages then return { text = T(_("Page %1 of %2"), s.page, s.pages) } end
     elseif id == "pages_left" then
         local n = s.chapter_left

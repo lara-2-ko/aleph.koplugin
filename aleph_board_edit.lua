@@ -3,7 +3,9 @@
 Customizing the widget dashboard.
 
 Hold any widget (or choose Customize dashboard in the menu) to edit. A tap
-selects a widget and shows its bar: Earlier, Later, Size, Page and Remove.
+selects a widget and shows its bar: Earlier, Later (1.4.95: they make the page's
+widgets flow in order again), Size, Page and Remove; or Move (Settings > Home >
+Move widgets freely).
 There is no dragging, so editing works on e-ink and on D-pad devices alike.
 Add widget opens a sheet of live previews.
 
@@ -38,6 +40,10 @@ BoardEdit.LIBRARY = {
     { type = "word", name = function() return _("Word of the day") end, desc = function() return _("A word you looked up, in context") end, sizes = { "M", "L" }, tab = "reading", new = true },
     { type = "cweb", name = function() return require("aleph_cweb").label(_("Calibre-Web")) end, desc = function() return require("aleph_cweb").label(_("Browse and download books from your Calibre-Web")) end, sizes = { "S", "M" }, tab = "library", new = true },
     { type = "games", name = function() return _("Games") end, desc = function() return _("Your installed games, a tap away") end, sizes = { "M", "S", "W", "L" }, tab = "device", new = true },
+    -- 1.4.5: The Booksheet's headlines (aleph_booksheet.lua; GitHub issue 12).
+    { type = "booksheet", name = function() return "The Booksheet" end, desc = function() return _("Book news headlines from The Booksheet") end, sizes = { "L", "M", "XL" }, tab = "reading", new = true },
+    -- 1.4.15: Battery (after mdgalati, GitHub issue 14; aleph_battery.lua).
+    { type = "battery", name = function() return _("Battery") end, desc = function() return _("Battery left, and what drains it") end, sizes = { "M", "S", "L" }, tab = "device", new = true },
     { type = "olympus", name = function() return "Olympus" end, desc = function() return _("Your Olympus companion, in colour") end, sizes = { "M", "L" }, tab = "device", new = true },
     { type = "toggles", name = function() return _("Quick settings") end,
         desc = function() return _("Wi-Fi, light, night mode and more: you choose the buttons") end,
@@ -168,6 +174,11 @@ BoardEdit.LIBRARY = {
     { type = "litclock", name = function() return _("Literary clock") end,
         desc = function() return _("The time in a line from a book, each minute") end, sizes = { "L", "W", "XL", "M" },
         tab = "decor", new = true },
+    -- 1.4.83: a picture of the reader's own (aleph_picture_widget.lua); pick: the
+    -- picture is chosen before the widget is added.
+    { type = "picture", name = function() return _("Picture") end,
+        desc = function() return _("A picture of your own from this device") end, sizes = { "M", "S", "L", "W", "XL" },
+        tab = "decor", new = true, pick = true },
     { type = "analog", name = function() return _("Analog clock") end, desc = function() return _("A clock face, each minute") end, sizes = { "S", "M" }, tab = "decor", new = true, chrome = "ink" },
     { type = "moon", name = function() return _("Moon phase") end, desc = function() return _("Tonight's moon") end, sizes = { "S", "M" }, tab = "decor", new = true, chrome = "ink" },
 }
@@ -207,14 +218,38 @@ function BoardEdit.sizeCode(item, cols)
     return nil
 end
 
+-- 1.4.16: free width and height (after mdgalati's idea, GitHub issue 15).
+-- A widget can be any number of columns wide and 1 to 4 rows tall, but never
+-- smaller than the smallest size it was made for: its narrowest declared
+-- width and its shortest declared height. Every widget was drawn in every
+-- shape these limits allow (tools/tests/test272.lua) and none ran over its
+-- tile more than at its own sizes. Returns min_w, max_w, min_h, max_h.
+BoardEdit.MAX_ROWS = 4
+function BoardEdit.limits(item, cols)
+    local entry = BoardEdit.entryFor(item)
+    local min_w, min_h
+    for _i, code in ipairs(entry and entry.sizes or {}) do
+        local cw, rh = BoardLayout.sizeDims(code, cols)
+        min_w = math.min(min_w or cw, cw)
+        min_h = math.min(min_h or rh, rh)
+    end
+    -- A widget the catalogue does not know keeps its own size as its least.
+    min_w = min_w or math.min(item.cw or 1, cols)
+    min_h = min_h or (item.rh or 1)
+    return min_w, cols, min_h, math.max(min_h, BoardEdit.MAX_ROWS)
+end
+
 local function copyItem(it)
     local props = nil
     if it.props then
         props = {}
         for k, v in pairs(it.props) do props[k] = v end
     end
-    return { type = it.type, cw = it.cw, rh = it.rh, chrome = it.chrome, props = props, colour = it.colour }
+    -- 1.4.69: its own place on the page (free placement), when it has one.
+    local at = type(it.at) == "table" and { x = it.at.x, y = it.at.y } or nil
+    return { type = it.type, cw = it.cw, rh = it.rh, chrome = it.chrome, props = props, colour = it.colour, at = at }
 end
+BoardEdit._copyItem = copyItem
 
 -- ------------------------------------------------------------- state
 function BoardEdit:boardEditing()
@@ -235,7 +270,7 @@ end
 function BoardEdit:boardEditablePages(g)
     local pages = self:boardPages(g.cols)
     local out = {}
-    for index = 1, BoardStore.PAGE_COUNT do
+    for index = 1, BoardStore.count(pages) do
         local page = pages[index] or { base = {} }
         local items, hidden = {}, {}
         local packed = BoardLayout.fitPage(g, page.base, page.extras)
@@ -248,7 +283,7 @@ end
 
 -- Hidden widgets are saved after the ones on screen, so a smaller interface
 -- size shows them again.
-function BoardEdit:boardSavePages(g, pages)
+function BoardEdit:boardSavePages(g, pages, before)
     local m = BoardMetrics.get()
     local saved = {}
     for index, page in ipairs(pages) do
@@ -257,19 +292,126 @@ function BoardEdit:boardSavePages(g, pages)
         for _i, it in ipairs(page.hidden or {}) do table.insert(items, it) end
         saved[index] = { id = page.id, items = items }
     end
-    self:persistSetting(BoardStore.SETTING_KEY, BoardStore.withCustomPages(self.settings, g.cols, saved, m.w > m.h))
+    local state = BoardStore.withCustomPages(self.settings, g.cols, saved, m.w > m.h)
+    -- 1.4.69: the first free placement on this layout keeps the layout before it.
+    if before ~= nil then state = BoardStore.keepBeforeFree(state, g.cols, m.w > m.h, before) end
+    self:persistSetting(BoardStore.SETTING_KEY, state)
 end
 
 function BoardEdit:boardPageFits(g, items)
     if #items == 0 then return true end
-    local packed = BoardLayout.pack(items, g.cols)
+    local packed = BoardLayout.pack(items, g.cols, { max_rows = BoardLayout.maxRows(g) })
     return BoardLayout.rowHeight(g, packed.rows) >= g.min_row
+end
+
+-- ------------------------------------------------------- free placement
+-- 1.4.69: free placement of widgets (after mdgalati's idea, GitHub issue 15).
+-- Move on a selected widget, then a tap on any cell of the page: the widget's
+-- top left corner goes there (moved left when it would run over the edge);
+-- the others flow round it. A widget already placed there gives way (it
+-- flows again). "Let it flow" takes a widget's place away again.
+--
+-- The way back: the first time a widget is placed on a screen layout, the
+-- layout as it was is kept (board_layout.before_free[<layout>]), until the
+-- reader uses it: Pages > Undo free placement puts it all back as it was
+-- (later changes too go), Pages > Let all widgets flow keeps the widgets and
+-- sizes and only takes their places away. Reset all pages also works as before.
+
+-- The rows a page shows while placing: one row more than it uses, when the
+-- screen has room for it, so a widget can go below the others.
+function BoardEdit.placingRows(g, used)
+    local rows = math.max(1, used)
+    if BoardLayout.rowHeight(g, rows + 1) >= g.min_row then rows = rows + 1 end
+    return rows
+end
+
+-- Places items[index] with its top left at column x, row y. Returns true, or
+-- false and why ("room": the page would not fit).
+function BoardEdit.placeItem(g, items, index, x, y)
+    local it = items[index]
+    if not it then return false, "none" end
+    local cw = math.min(it.cw, g.cols)
+    x = math.max(0, math.min(x, g.cols - cw))
+    y = math.max(0, y)
+    local saved = {}
+    for i, other in ipairs(items) do saved[i] = other.at end
+    -- Pinned widgets under its new place give way.
+    for i, other in ipairs(items) do
+        local at = i ~= index and type(other.at) == "table" and other.at
+        if at then
+            local ow = math.min(other.cw, g.cols)
+            if at.x < x + cw and x < at.x + ow and at.y < y + it.rh and y < at.y + other.rh then other.at = nil end
+        end
+    end
+    it.at = { x = x, y = y }
+    local max_rows = BoardLayout.maxRows(g)
+    local packed = BoardLayout.pack(items, g.cols, { max_rows = max_rows })
+    if not packed.placed[index].pinned or BoardLayout.rowHeight(g, packed.rows) < g.min_row then
+        for i, other in ipairs(items) do other.at = saved[i] end
+        return false, "room"
+    end
+    return true
+end
+
+-- 1.4.79 (the move bar, Settings > Home > Move with arrows; mdgalati's design, GitHub issue 15): every widget on the page
+-- pinned where it is now, on the first move, so moving one leaves the others,
+-- and any blank space, where they are. Returns how many were given a place.
+function BoardEdit.pinAll(g, items)
+    local packed = BoardLayout.pack(items, g.cols, { max_rows = BoardLayout.maxRows(g) })
+    local n = 0
+    for i, it in ipairs(items) do
+        local p = packed.placed[i]
+        if p and not p.pinned then
+            it.at = { x = p.x, y = p.y }
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- 1.4.79: items[index] one cell left/right/up/down (dx, dy), jumping over
+-- cells taken by other widgets. Returns true, or false and why ("edge": no
+-- room further that way; boardPageFits' rule decides, through placeItem).
+function BoardEdit.stepItem(g, items, index, dx, dy)
+    local max_rows = BoardLayout.maxRows(g)
+    local packed = BoardLayout.pack(items, g.cols, { max_rows = max_rows })
+    local me = packed.placed[index]
+    if not me then return false, "none" end
+    local cw, rh = me.cw, me.rh
+    local function taken(x, y)
+        for j, o in ipairs(packed.placed) do
+            if j ~= index and o.x < x + cw and x < o.x + o.cw and o.y < y + rh and y < o.y + o.rh then return true end
+        end
+        return false
+    end
+    local step = 1
+    while true do
+        local x, y = me.x + dx * step, me.y + dy * step
+        if x < 0 or x + cw > g.cols or y < 0 or y + rh > max_rows then return false, "edge" end
+        if not taken(x, y) and BoardEdit.placeItem(g, items, index, x, y) then return true end
+        step = step + 1
+    end
+end
+
+-- Each item's own place taken away. Returns how many had one.
+function BoardEdit.unpinAll(items)
+    local n = 0
+    for _i, it in ipairs(items or {}) do
+        if it.at ~= nil then it.at = nil; n = n + 1 end
+    end
+    return n
 end
 
 function BoardEdit:boardEnterEdit(select_index)
     if not self:dashboardMode() then return end
     local g = self:boardGeometry()
+    local m = BoardMetrics.get()
+    local state = BoardStore.read(self.settings)
+    local key = BoardStore.layoutKey(g.cols, m.w > m.h)
     self.board_edit = {
+        -- 1.4.69: the layout as stored when editing began (none: the starter
+        -- pages), kept as the way back the first time a widget is placed.
+        stored_before = BoardStore.copy(state.custom[key]) or false,
         pages = self:boardEditablePages(g),
         selected = select_index,
         sheet = false,
@@ -285,7 +427,7 @@ function BoardEdit:boardExitEdit()
     if not edit then return end
     self.board_edit = nil
     if edit.changed then
-        self:boardSavePages(self:boardGeometry(), edit.pages)
+        self:boardSavePages(self:boardGeometry(), edit.pages, edit.placed_any and edit.stored_before)
     end
     self:boardRefreshIfMissing()
 end
@@ -311,6 +453,8 @@ function BoardEdit:boardEditRun(action)
     elseif kind == "edit-select" then
         if edit.selected == action.index then edit.selected = nil else edit.selected = action.index end
         edit.colour_open = nil
+        edit.placing = nil
+        edit.moving = nil
     -- Aleph modification, 2026-11-20: a colour for the selected widget.
     elseif kind == "edit-colour" then
         edit.colour_open = not edit.colour_open or nil
@@ -345,11 +489,81 @@ function BoardEdit:boardEditRun(action)
             end,
         }
         return
+    elseif kind == "edit-place-start" then
+        if items[edit.selected or 0] then
+            edit.placing = edit.selected
+            edit.colour_open = nil
+        end
+    elseif kind == "edit-place-cancel" then
+        edit.placing = nil
+    elseif kind == "edit-place" then
+        local i = edit.placing
+        if not (i and items[i]) then edit.placing = nil
+        else
+            local ok = BoardEdit.placeItem(g, items, i, action.x, action.y)
+            if not ok then
+                return full(_("There is not enough room on this page to put it there."))
+            end
+            edit.placing = nil
+            edit.selected = i
+            edit.changed = true
+            edit.placed_any = true
+            pcall(function() require("logger").info("Aleph: Home: widget", items[i].type, "placed at column", items[i].at.x + 1, "row", items[i].at.y + 1) end)
+        end
+    elseif kind == "edit-move-start" then
+        -- 1.4.79 (Settings > Home > Move with arrows): the move bar in place
+        -- of the edit bar, ← ↑ ↓ → | Page | Auto | ✓ (mdgalati's design).
+        if items[edit.selected or 0] then
+            edit.moving = edit.selected
+            edit.colour_open = nil
+        end
+    elseif kind == "edit-move-done" then
+        edit.moving = nil
+    elseif kind == "edit-step" then
+        local i = edit.moving
+        if not (i and items[i]) then edit.moving = nil
+        else
+            -- The first move on a page pins every widget where it is.
+            local pinned_now = BoardEdit.pinAll(g, items)
+            local ok, why = BoardEdit.stepItem(g, items, i, action.dx or 0, action.dy or 0)
+            if pinned_now > 0 then edit.changed = true; edit.placed_any = true end
+            if not ok then
+                if why == "edge" then return full(_("It can't go further that way.")) end
+                return
+            end
+            edit.changed = true
+            edit.placed_any = true
+            pcall(function() require("logger").info("Aleph: Home: widget", items[i].type, "moved to column", items[i].at.x + 1, "row", items[i].at.y + 1) end)
+        end
+    elseif kind == "edit-unpin" then
+        -- Let it flow (placing) or Auto (the move bar, which stays open).
+        local it = items[edit.moving or edit.placing or edit.selected or 0]
+        if it and it.at then
+            it.at = nil
+            edit.changed = true
+        end
+        edit.placing = nil
     elseif kind == "edit-move" then
         local i = edit.selected
         local j = i and i + action.delta
         if i and j and j >= 1 and j <= #items then
+            -- 1.4.95 (the user: "my widgets don't move now" with Earlier and
+            -- Later): a widget given a place of its own (the move bar, or
+            -- 1.4.69's Place) stayed there whatever its order. Earlier and
+            -- Later move widgets as in BookOrbit: the page's widgets flow in
+            -- their order again, then the two change places.
+            local kept = {}
+            for k, it in ipairs(items) do kept[k] = it.at end
+            local freed = BoardEdit.unpinAll(items)
             items[i], items[j] = items[j], items[i]
+            if freed > 0 and not self:boardPageFits(g, items) then
+                items[i], items[j] = items[j], items[i]
+                for k, it in ipairs(items) do it.at = kept[k] end
+                return full(_("There is not enough room on this page to put it there."))
+            end
+            if freed > 0 then
+                pcall(function() require("logger").info("Aleph: Home: Earlier/Later: the page's", freed, "placed widget(s) flow in order again") end)
+            end
             edit.selected = j
             edit.changed = true
         end
@@ -365,19 +579,60 @@ function BoardEdit:boardEditRun(action)
             end
             edit.changed = true
         end
+    elseif kind == "edit-dim" then
+        -- 1.4.16: one column or one row more or less (the steppers).
+        local it = items[edit.selected or 0]
+        if it then
+            local min_w, max_w, min_h, max_h = BoardEdit.limits(it, g.cols)
+            local cw, rh = math.min(it.cw, g.cols), it.rh
+            if action.dim == "w" then cw = cw + action.delta else rh = rh + action.delta end
+            if cw < min_w or rh < min_h then
+                return full(_("This widget cannot be smaller."))
+            end
+            if cw > max_w or rh > max_h then
+                return full(_("This widget cannot be larger."))
+            end
+            local old_cw, old_rh = it.cw, it.rh
+            it.cw, it.rh = cw, rh
+            if not self:boardPageFits(g, items) then
+                it.cw, it.rh = old_cw, old_rh
+                return full(_("There is not enough room on this page for that size."))
+            end
+            edit.changed = true
+        end
     elseif kind == "edit-remove" then
         local i = action.index or edit.selected
         if i and items[i] then
             table.remove(items, i)
             edit.selected = nil
+            edit.moving = nil
             edit.colour_open = nil
             edit.changed = true
         end
     elseif kind == "edit-page" then
+        -- 1.4.20: a list of the other pages, with how many widgets each has
+        -- (it went to the next page, round the four).
         local i = edit.selected
         if i and items[i] then
-            local target = page % BoardStore.PAGE_COUNT + 1
+            local names = BoardStore.pageNames(edit.pages)
+            local choices = {}
+            for target = 1, #edit.pages do
+                if target ~= page then
+                    local n = #(edit.pages[target].items or {})
+                    choices[#choices + 1] = { index = target, label = names[target] .. " · " .. (n == 0 and _("Empty") or T(_.ngettext("%1 widget", "%1 widgets", n), n)) }
+                end
+            end
+            self:boardChoosePage(_("Move this widget to"), choices, function(target)
+                self:boardEditRun({ kind = "edit-page-to", target = target })
+            end)
+            return
+        end
+    elseif kind == "edit-page-to" then
+        local i = edit.selected
+        local target = action.target
+        if i and items[i] and target and edit.pages[target] and target ~= page then
             local moved = items[i]
+            moved.at = nil
             local dest = edit.pages[target].items
             table.insert(dest, moved)
             if not self:boardPageFits(g, dest) then
@@ -386,6 +641,7 @@ function BoardEdit:boardEditRun(action)
             end
             table.remove(items, i)
             edit.selected = nil
+            edit.moving = nil
             edit.changed = true
             full(T(_("Moved to %1."), BoardStore.pageNames(edit.pages)[target]))
         end
@@ -406,6 +662,8 @@ function BoardEdit:boardEditRun(action)
     elseif kind == "sheet-add" and action.entry.pick and not action.props then
         edit.sheet = false
         self:updateItems(nil, true)
+        -- 1.4.83: the Picture widget asks for its picture first.
+        if action.entry.type == "picture" then return require("aleph_picture_widget").chooseNew(self, action.entry) end
         return self:boardPickShelfSource(action.entry)
     elseif kind == "sheet-add" then
         local entry = action.entry
@@ -446,8 +704,10 @@ end
 
 function BoardEdit:boardGoToPage(index)
     if not self.current_context then return end
-    self.current_context.board_page = math.max(1, math.min(BoardStore.PAGE_COUNT, index))
-    if self.board_edit then self.board_edit.selected = nil end
+    local count = (self.board_edit and self.board_edit.pages and #self.board_edit.pages)
+        or (self.boardPageCount and self:boardPageCount()) or BoardStore.PAGE_COUNT
+    self.current_context.board_page = math.max(1, math.min(count, index))
+    if self.board_edit then self.board_edit.selected = nil; self.board_edit.placing = nil; self.board_edit.moving = nil end
     self:updateItems(nil, true)
 end
 
@@ -455,7 +715,7 @@ end
 -- on screen stays on screen. Saved with the rest when Customize closes.
 function BoardEdit:boardMovePage(from, to)
     local edit = self.board_edit
-    if not edit or to < 1 or to > BoardStore.PAGE_COUNT or from == to or not edit.pages[from] or not edit.pages[to] then
+    if not edit or to < 1 or to > #edit.pages or from == to or not edit.pages[from] or not edit.pages[to] then
         return false
     end
     -- Names by page from now on, so they move with their pages.
@@ -466,6 +726,68 @@ function BoardEdit:boardMovePage(from, to)
     elseif cur == to then self.current_context.board_page = from end
     edit.selected = nil
     edit.changed = true
+    self:updateItems(nil, true)
+    return true
+end
+
+-- 1.4.20: a choice of pages ({ index, label }), in Aleph's sheet.
+function BoardEdit:boardChoosePage(title, choices, on_choose)
+    local UIManager = require("ui/uimanager")
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local buttons = {}
+    for _i, c in ipairs(choices) do
+        buttons[#buttons + 1] = { { text = c.label, callback = function() UIManager:close(dialog); on_choose(c.index) end } }
+    end
+    local function show()
+        dialog = ButtonDialog:new{ title = title, buttons = buttons }
+        UIManager:show(dialog)
+    end
+    local ok = pcall(function() require("aleph_dialog_sheet").capture(show, { title = title }) end)
+    if not ok then show() end
+end
+
+-- 1.4.20: one more page, after the last (empty; widgets are added to it as
+-- to any page). It is shown at once.
+function BoardEdit:boardAddPage()
+    local edit = self.board_edit
+    if not edit then return false end
+    if #edit.pages >= BoardStore.MAX_PAGES then
+        require("aleph_toast").error(T(_("Home has %1 pages, the most it can have."), BoardStore.MAX_PAGES))
+        return false
+    end
+    BoardStore.pinPageNames(edit.pages)
+    table.insert(edit.pages, { id = BoardStore.newPageId(edit.pages), items = {}, hidden = {} })
+    edit.changed = true
+    self.current_context.board_page = #edit.pages
+    edit.selected = nil
+    self:updateItems(nil, true)
+    return true
+end
+
+-- 1.4.20: a page the reader added goes again, with its widgets (asked first
+-- when it has any). Home's own four pages are emptied instead, not removed.
+function BoardEdit:boardRemovePage(index, confirmed)
+    local edit = self.board_edit
+    local page = edit and edit.pages[index]
+    if not page or not BoardStore.isAdded(page.id) then return false end
+    local n = #(page.items or {}) + #(page.hidden or {})
+    if n > 0 and not confirmed then
+        require("aleph_confirm").show{
+            title = T(_("Remove %1?"), BoardStore.pageNames(edit.pages)[index]),
+            text = T(_.ngettext("Its widget goes with it.", "Its %1 widgets go with it.", n), n),
+            ok_label = _("Remove"),
+            on_ok = function() self:boardRemovePage(index, true) end,
+        }
+        return false
+    end
+    BoardStore.pinPageNames(edit.pages)
+    table.remove(edit.pages, index)
+    BoardStore.forgetPageName(page.id)
+    edit.changed = true
+    edit.selected = nil
+    local cur = self:boardPage()
+    if cur >= index then self.current_context.board_page = math.max(1, cur - 1) end
     self:updateItems(nil, true)
     return true
 end
@@ -497,6 +819,8 @@ function BoardEdit:boardResetPage(page)
     local starter = starters[page]
     local id = edit.pages[page] and edit.pages[page].id
     for _i, sp in ipairs(starters) do if sp.id == id then starter = sp end end
+    -- 1.4.20: a page the reader added starts empty.
+    if BoardStore.isAdded(id) or not starter then starter = { base = {}, extras = {} } end
     local packed = BoardLayout.fitPage(g, starter.base, starter.extras)
     local items = {}
     for _i, it in ipairs(packed.placed) do table.insert(items, copyItem(it)) end
@@ -504,6 +828,63 @@ function BoardEdit:boardResetPage(page)
     edit.selected = nil
     edit.changed = true
     self:updateItems(nil, true)
+end
+
+-- 1.4.69: whether a widget on any page being edited has a place of its own,
+-- and whether the layout before free placement is kept.
+function BoardEdit:boardFreeState()
+    local edit = self.board_edit
+    local any = false
+    for _i, page in ipairs(edit and edit.pages or {}) do
+        if BoardLayout.anyPinned(page.items) or BoardLayout.anyPinned(page.hidden) then any = true end
+    end
+    local g = self:boardGeometry()
+    local m = BoardMetrics.get()
+    -- (or placed for the first time in this session: the layout as it was
+    -- when Customize opened is the way back)
+    local kept = BoardStore.beforeFree(self.settings, g.cols, m.w > m.h) ~= nil
+        or (edit and edit.placed_any and edit.stored_before ~= nil) or false
+    return any, kept
+end
+
+-- Every widget on every page flows again (places taken away; widgets, sizes,
+-- colours and pages stay). Saved when Customize closes, as other changes.
+function BoardEdit:boardUnpinAll()
+    local edit = self.board_edit
+    if not edit then return 0 end
+    local n = 0
+    for _i, page in ipairs(edit.pages) do
+        n = n + BoardEdit.unpinAll(page.items) + BoardEdit.unpinAll(page.hidden)
+    end
+    if n > 0 then edit.changed = true end
+    edit.placing = nil
+    edit.moving = nil
+    self:updateItems(nil, true)
+    return n
+end
+
+-- Home as it was before the first widget was placed on this screen layout:
+-- saved at once, and Customize closes.
+function BoardEdit:boardUndoFree()
+    local g = self:boardGeometry()
+    local m = BoardMetrics.get()
+    local state, ok = BoardStore.withBeforeFree(self.settings, g.cols, m.w > m.h)
+    local edit = self.board_edit
+    if not ok and edit and edit.placed_any and edit.stored_before ~= nil then
+        -- Placed only in this session: Home as it was when Customize opened.
+        state = BoardStore.read(self.settings)
+        state.custom[BoardStore.layoutKey(g.cols, m.w > m.h)] = edit.stored_before and BoardStore.copy(edit.stored_before) or nil
+        ok = true
+    end
+    if not ok then
+        require("aleph_toast").error(_("There is no earlier layout to go back to."))
+        return false
+    end
+    self:persistSetting(BoardStore.SETTING_KEY, state)
+    pcall(function() require("logger").info("Aleph: Home: layout put back as it was before free placement") end)
+    self.board_edit = nil
+    self:boardRefreshIfMissing()
+    return true
 end
 
 function BoardEdit:boardResetAll()

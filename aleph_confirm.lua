@@ -35,10 +35,20 @@ function Confirm.show(o)
             local iw = w - 2 * pad
             local gap = px(10)
             local half = floor((iw - gap) / 2)
+            -- 1.4.72: the text gets the lines the screen has room for (at
+            -- least 2, at most o.lines or 14), so the panel never runs past
+            -- the bottom on a short screen or with a long translation.
+            local border = math.max(1, px(1.5))
+            local title = BoardUI.text(o.title or "", { s = 19, b = true, w = iw, data = true })
+            local line_h = BoardUI.text("Ag", { s = 15, w = iw, lines = 1 }):getSize().h
+            local rest = title:getSize().h + px(10) + px(18) + 48 + (o.extra_label and (48 + px(10)) or 0) + 2 * pad + 2 * border
+            local fit = floor((sh - 2 * px(8) - rest) / math.max(1, line_h))
+            -- (1.4.74: down to one line on a screen too short for two)
+            local lines = math.max(1, math.min(o.lines or 14, fit))
             local items = {
-                BoardUI.text(o.title or "", { s = 19, b = true, w = iw, data = true }),
+                title,
                 BoardUI.space(nil, px(10)),
-                BoardUI.text(o.text or "", { s = 15, col = INK.g2, w = iw, lines = o.lines or 14, data = true }),
+                BoardUI.text(o.text or "", { s = 15, col = INK.g2, w = iw, lines = lines, data = true }),
                 BoardUI.space(nil, px(18)),
                 o.extra_label and MenuUI.pill(o.extra_label, { kind = "outline", w = iw, h = 48, s = 16, action = { kind = "extra" } }) or false,
                 o.extra_label and BoardUI.space(nil, px(10)) or false,
@@ -48,7 +58,6 @@ function Confirm.show(o)
                 }),
             }
             local content = BoardUI.vstack({ w = w, pad = pad }, items)
-            local border = math.max(1, px(1.5))
             local ph = content:getSize().h + 2 * border
             local widget = BoardUI.box({ w = w, h = ph, radius = px(16), bg = INK.white, border = border, border_col = INK.g6 }, content)
             local x, y = floor((sw - w) / 2), math.max(px(8), floor((sh - ph) / 2))

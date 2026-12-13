@@ -229,7 +229,7 @@ function Sheet.data(ui)
         syncery = syncery ~= nil,
         -- Sync: with Syncery and/or KOSyncthing+ (the same chain as Home's
         -- Sync button). Goodreads: Aleph's own, once signed in.
-        sync = syncery ~= nil or require("aleph_cloud_sync").enabled() or (select(2, pcall(function() return require("aleph_integrations").syncthing(ui) ~= nil end)) == true),
+        sync = syncery ~= nil or require("aleph_cloud_sync").enabled() or require("aleph_bo_prefs").syncOn() or (select(2, pcall(function() return require("aleph_integrations").syncthing(ui) ~= nil end)) == true),
         goodreads = select(2, pcall(function()
             -- Aleph's Goodreads (aleph_gr.lua), once signed in.
             local Core = require("aleph_gr")
@@ -611,7 +611,11 @@ ACTIONS["sync"] = function(page, action, ui)
     local syncery = plugin(ui, "syncery")
     local Chain = require("aleph_sync_chain")
     local Integrations = require("aleph_integrations")
-    if require("aleph_cloud_sync").enabled() then
+    if require("aleph_bo_prefs").syncOn() then
+        -- 1.4.6: BookOrbit sync: this book with BookOrbit (its place, status
+        -- and stars), and Dropbox's goals and statistics when set.
+        handOff(page, function() require("aleph_bo_settings").syncNow(ui) end)
+    elseif require("aleph_cloud_sync").enabled() then
         -- Aleph's own Dropbox sync: for an open book its position was
         -- offered at opening; what the other e-reader changed in highlights
         -- is put in once the book is closed.

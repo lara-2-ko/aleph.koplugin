@@ -51,6 +51,22 @@ function StatsSync.server()
     if type(s) == "table" and s.type == "dropbox" and type(s.password) == "string" and s.password ~= "" then
         return s, st
     end
+    -- 1.4.7: Dropbox connected with Aleph's own app (Connect Dropbox): the
+    -- statistics go to Aleph's folder too, with no Cloud sync to set in
+    -- KOReader (its own Cloud storage cannot use Aleph's app).
+    local c = gs() and gs():readSetting("aleph_cloud_server")
+    if type(c) == "table" and c.aleph_app and type(c.password) == "string" and c.password ~= "" then
+        return c, st
+    end
+    -- 1.4.84: WebDAV: the one chosen in Reading statistics (KOReader's own
+    -- Cloud sync can use WebDAV too), else Aleph sync's own.
+    -- (1.4.87: a plain http:// one only once the reader agreed, plain_ok.)
+    local function webdav(x)
+        return type(x) == "table" and x.type == "webdav" and type(x.address) == "string" and x.address:match("^[Hh][Tt][Tt][Pp][Ss]?://[^/]") ~= nil
+            and (not x.address:match("^[Hh][Tt][Tt][Pp]://") or x.plain_ok == true)
+    end
+    if webdav(s) then return s, st end
+    if webdav(c) then return c, st end
     return nil, st
 end
 
@@ -164,6 +180,30 @@ function StatsSync.putBack(conn, pre, since)
     return ok
 end
 
+-- 1.4.88: what a statistics sync needs on the device, for a database of
+-- db_size bytes: the most the server's copy may be (stats_max: four times
+-- this database, at least 64 MB, at most 256 MB) and the free bytes needed:
+-- the larger of (that copy + the safety copy + 30 MB) and (three times the
+-- database + 60 MB: the daily copy, the safety copy and the merged one).
+StatsSync.MB = 1024 * 1024
+function StatsSync.roomNeeded(db_size)
+    local MB = StatsSync.MB
+    db_size = tonumber(db_size) or 0
+    local stats_max = math.min(256 * MB, math.max(64 * MB, 4 * db_size))
+    local need = math.max(stats_max + db_size + 30 * MB, 3 * db_size + 60 * MB)
+    return stats_max, need
+end
+-- Whether `free` bytes are enough for `need`: true, or false and why.
+-- Unknown free space is not enough.
+function StatsSync.roomOk(free, need)
+    if type(free) ~= "number" then return false, "the free space on this device could not be read: statistics not synced" end
+    if free < need then
+        return false, "not enough room for the statistics copy (" .. math.floor(free / StatsSync.MB) .. " MB free, "
+            .. math.ceil(need / StatsSync.MB) .. " MB needed)"
+    end
+    return true
+end
+
 function StatsSync.run(ui, opts)
     opts = opts or {}
     local server, st = StatsSync.server()
@@ -215,7 +255,8 @@ function StatsSync.run(ui, opts)
         local out = { ok = false }
         local ok, err = pcall(function()
             local SQ3 = require("lua-ljsqlite3/init")
-            local api = require("aleph_dropbox")
+            -- 1.4.84: Aleph's WebDAV client for a WebDAV server.
+            local api = require(server.type == "webdav" and "aleph_webdav" or "aleph_dropbox")
             if not merge then
                 package.path = "plugins/statistics.koplugin/?.lua;" .. package.path
                 local okp, RS = pcall(dofile, "plugins/statistics.koplugin/main.lua")
@@ -223,7 +264,9 @@ function StatsSync.run(ui, opts)
             end
             if not merge then out.error = "KOReader's statistics plugin not found"; return end
             local token, why
-            if type(server.address) == "string" and server.address ~= "" then
+            if server.type == "webdav" then
+                token, why = api.credentials(server)
+            elseif type(server.address) == "string" and server.address ~= "" then
                 token, why = api.getAccessToken(server.password, server.address)
             else
                 token = server.password
@@ -231,7 +274,7 @@ function StatsSync.run(ui, opts)
             -- 1.3.46: the folder chosen in Reading statistics may hold an
             -- older sign-in (24 Nov: "token request: 400"); Aleph sync's
             -- own Dropbox sign-in is tried then, for the same folder.
-            if not token and type(cloud) == "table" and cloud.password ~= server.password then
+            if not token and server.type ~= "webdav" and type(cloud) == "table" and cloud.type == "dropbox" and cloud.password ~= server.password then
                 local t2, why2
                 if type(cloud.address) == "string" and cloud.address ~= "" then
                     t2, why2 = api.getAccessToken(cloud.password, cloud.address)
@@ -314,12 +357,23 @@ function StatsSync.run(ui, opts)
             for attempt = 1, 3 do
                 os.remove(income)
                 -- 1.3.47: tried again after a moment (Paperwhite, 24 Nov).
-                local code, why_dl, rev = api.downloadFile(baseOf(server) .. "/" .. REMOTE_NAME, token, income)
+                -- 1.4.87: the copy on the server is read up to
+                -- four times this database (at least 64 MB, at most 256 MB), and
+                -- only with room for it and the safety copy made before the merge.
+                -- 1.4.88: refused when below EITHER
+                -- need (it was both), and when the free space cannot be read.
+                local db_size = tonumber(lfs2.attributes(db, "size")) or 0
+                local stats_max, need = StatsSync.roomNeeded(db_size)
+                local okd, usage = pcall(function() return require("util").diskUsage(dir) end)
+                local free = okd and type(usage) == "table" and tonumber(usage.available) or nil
+                local room_ok, room_why = StatsSync.roomOk(free, need)
+                if not room_ok then out.error = room_why; return end
+                local code, why_dl, rev = api.downloadFile(baseOf(server) .. "/" .. REMOTE_NAME, token, income, stats_max)
                 local tries = 0
-                while not code and tries < 2 do
+                while not code and why_dl ~= "too big" and tries < 2 do
                     tries = tries + 1
                     os.execute("sleep " .. (3 * tries))
-                    code, why_dl, rev = api.downloadFile(baseOf(server) .. "/" .. REMOTE_NAME, token, income)
+                    code, why_dl, rev = api.downloadFile(baseOf(server) .. "/" .. REMOTE_NAME, token, income, stats_max)
                 end
                 -- 1.3.54: only Dropbox's "not found" means there is none yet.
                 local none = code == 404 or api.isNotFound(code, why_dl)
@@ -499,7 +553,7 @@ function StatsSync.backupPath()
 end
 -- 1.3.969: the put-back is OFF. It replaced statistics.sqlite3 and deleted its
 -- -wal/-shm files in a background process while a book could be opened (and
--- the copy was not a transaction): Codex's review of 1.3.968, R2. It was only
+-- the copy was not a transaction): 1.3.968, R2. It was only
 -- for the books joined by 1.3.43-1.3.49, which the released Aleph never had;
 -- both of the author's e-readers did it in November. Turn it on again only
 -- with the database closed to every user for the whole replacement and an
@@ -639,10 +693,12 @@ function StatsSync.restore(on_done)
             out.restored = true
             -- In Dropbox in place of the joined copy (no merge).
             if server then
-                local api = require("aleph_dropbox")
+                -- 1.4.84: a WebDAV server with Aleph's WebDAV client.
+                local api = require(server.type == "webdav" and "aleph_webdav" or "aleph_dropbox")
                 local token, why
-                if type(server.address) == "string" and server.address ~= "" then token, why = api.getAccessToken(server.password, server.address) end
-                if not token and type(cloud) == "table" and type(cloud.address) == "string" and cloud.address ~= "" then
+                if server.type == "webdav" then token, why = api.credentials(server)
+                elseif type(server.address) == "string" and server.address ~= "" then token, why = api.getAccessToken(server.password, server.address) end
+                if not token and server.type ~= "webdav" and type(cloud) == "table" and cloud.type == "dropbox" and type(cloud.address) == "string" and cloud.address ~= "" then
                     token, why = api.getAccessToken(cloud.password, cloud.address)
                 end
                 if token then

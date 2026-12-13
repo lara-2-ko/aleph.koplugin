@@ -94,17 +94,27 @@ end
 -- (norm, authorKey, sameBook). readProps(path) -> { title, authors } or nil
 -- (the file's own OPF; nil keeps the library's own title). Returns a list of
 -- { path, ftitle, fauthor, title }.
-function Repair.find(books, _CW, readProps, exact)
+-- 1.4.26: suspect, a set of paths Aleph sync found holding another book: their
+-- file is read even when the library's title fits the name (KOReader keeps the
+-- title it read before the file was overwritten with another book).
+-- 1.4.29: force, a set of paths to download again even when the file holds
+-- the book its name says (it carries an id other books carry too: Aleph sync
+-- cannot tell them apart); found with their name's own title.
+function Repair.find(books, _CW, readProps, exact, suspect, force)
     exact = exact or Repair.exactNames(books)
+    suspect = suspect or {}
+    force = force or {}
     local Check = require("aleph_bookcheck")
     local out = {}
     for _i, b in ipairs(books or {}) do
         local path = b.path
         if type(path) == "string" then
             local ft, fa = Repair.nameParts(path)
-            if ft then
+            if ft and force[path] then
+                out[#out + 1] = { path = path, ftitle = ft, fauthor = fa, title = b.title or ft, shared_id = true }
+            elseif ft then
                 local title, authors = b.title, b.authors
-                if title and (not Check.sameBook(title, authors, ft, fa) or twinOf(exact, path, title)) then
+                if suspect[path] or (title and (not Check.sameBook(title, authors, ft, fa) or twinOf(exact, path, title))) then
                     local p = readProps and readProps(path)
                     if p then title, authors = p.title, p.authors end
                     if title and (not Check.sameBook(title, authors, ft, fa) or twinOf(exact, path, title)) then
@@ -141,7 +151,7 @@ function Repair.findAsync(books, CW, readProps, cb, env)
         local part = {}
         for i = at + 1, stop do part[#part + 1] = books[i] end
         at = stop
-        for _i, f in ipairs(Repair.find(part, CW, readProps, exact)) do out[#out + 1] = f end
+        for _i, f in ipairs(Repair.find(part, CW, readProps, exact, env.suspect, env.force)) do out[#out + 1] = f end
         pcall(collectgarbage)
         log(at, total, #out)
         if at >= total then return cb(out) end
@@ -258,7 +268,25 @@ function Repair.open(plugin)
         local Mem0 = require("aleph_mem")
         local shown_at = 0
         local ok_p, pending = pcall(function() return require("aleph_file").read(pendingFile()) end)
-        local books, resumed = Repair.toLookAt(library.books, ok_p and pending or nil)
+        local ok_s, suspect = pcall(function() return require("aleph_cloud_sync").wrongPaths() end)
+        suspect = ok_s and suspect or {}
+        -- (1.4.26: the kept list from the last run, and what sync found since)
+        -- 1.4.29: files sharing an id with books of other authors
+        local ok_f, force = pcall(function()
+            local Cloud = require("aleph_cloud_sync")
+            local set = {}
+            for _k, list in pairs(Cloud.sharedIds(Cloud.keptIds())) do
+                for _i, e in ipairs(list) do set[e.path] = true end
+            end
+            return set
+        end)
+        force = ok_f and force or {}
+        local keep_list = ok_p and type(pending) == "table" and next(pending) and pending or nil
+        if keep_list then
+            for path in pairs(suspect) do keep_list[path] = true end
+            for path in pairs(force) do keep_list[path] = true end
+        end
+        local books, resumed = Repair.toLookAt(library.books, keep_list)
         local exact = Repair.exactNames(library.books)
         local look
         look = function()
@@ -284,6 +312,8 @@ function Repair.open(plugin)
             Repair.afterFind(plugin, found, entries, CW, T, _, say, logger, UIManager, ConfirmBox)
         end, {
             exact = exact,
+            suspect = suspect,
+            force = force,
             schedule = function(f) UIManager:scheduleIn(0.1, f) end,
             low = function() return Mem0.low(Mem0.need(110 * 1024, 150 * 1024)) end,
             log = function(at, total, n)
@@ -308,8 +338,8 @@ function Repair.afterFind(plugin, found, entries, CW, T, _, say, logger, UIManag
         for _i, f in ipairs(found) do
             local e = Repair.entryFor(index, CW, f.ftitle, f.fauthor)
             if e and CW.bestFile(e, "epub") and CW.bestFile(e, "epub").ext == "epub" then
-                pcall(function() logger.info("Aleph: repair: to fix:", f.path, "- holds:", f.title) end)
-                jobs[#jobs + 1] = { path = f.path, entry = e, file = CW.bestFile(e, "epub") }
+                pcall(function() logger.info("Aleph: repair: to fix:", f.path, f.shared_id and "- shares its id with other books" or ("- holds: " .. tostring(f.title))) end)
+                jobs[#jobs + 1] = { path = f.path, entry = e, file = CW.bestFile(e, "epub"), shared_id = f.shared_id }
             else
                 missing = missing + 1
                 pcall(function() logger.info("Aleph: repair: not in Calibre-Web (left as it is):", f.path, "- holds:", f.title) end)
@@ -323,8 +353,13 @@ function Repair.afterFind(plugin, found, entries, CW, T, _, say, logger, UIManag
         local names = {}
         for i, j in ipairs(jobs) do if i <= 8 then names[#names + 1] = j.path:match("([^/]+)$") end end
         if #jobs > 8 then names[#names + 1] = T(_("… and %1 more"), #jobs - 8) end
+        local any_shared = false
+        for _i, j in ipairs(jobs) do any_shared = any_shared or j.shared_id end
+        local ask = any_shared
+            and _("%1 book(s) need a fresh copy: their file holds another book, or carries the same id as other books. Download the right file from Calibre-Web over each? Reading positions and notes stay.\n\n%2")
+            or _("%1 book(s) hold another book's file. Download the right file from Calibre-Web over each? Reading positions and notes stay.\n\n%2")
         UIManager:show(ConfirmBox:new{
-            text = T(require("aleph_cweb").label(_("%1 book(s) hold another book's file. Download the right file from Calibre-Web over each? Reading positions and notes stay.\n\n%2")), #jobs, table.concat(names, "\n")),
+            text = T(require("aleph_cweb").label(ask), #jobs, table.concat(names, "\n")),
             ok_text = _("Fix"),
             cancel_callback = release,
             ok_callback = function()

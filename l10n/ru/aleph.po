@@ -3,7 +3,7 @@
 # KOReader's own translation is used first where it has one; this file fills in the rest.
 msgid ""
 msgstr ""
-"Project-Id-Version: Aleph 1.4.2\n"
+"Project-Id-Version: Aleph 1.4.103\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -4803,8 +4803,8 @@ msgid "The address could not be found: check that Wi-Fi is connected."
 msgstr "Адрес не найден: проверьте подключение к Wi-Fi."
 
 #: aleph_goodreads.lua
-msgid "The computer must be on the same network. The cookie crosses it unencrypted, so use this on a network you trust. Keep this screen open until it arrives."
-msgstr "Компьютер должен быть в той же сети. Cookie передаётся без шифрования, поэтому используйте это только в доверенной сети. Не закрывайте экран, пока он не придёт."
+msgid "The computer must be on the same network. The extension (1.1.0 or newer) encrypts the cookie with this code, which never crosses the network: keep it to yourself. Keep this screen open until it arrives."
+msgstr "Компьютер должен быть в той же сети. Расширение (1.1.0 или новее) шифрует cookie этим кодом, который никогда не передаётся по сети: никому его не показывайте. Не закрывайте этот экран, пока cookie не придёт."
 
 #: aleph_goodreads.lua aleph_sync_chain.lua
 msgid "Stop"
@@ -8380,3 +8380,1576 @@ msgstr "600 страниц и больше"
 #: aleph_migrate.lua
 msgid "Aleph is now in aleph.koplugin. Please delete the old readingboard.koplugin folder from koreader/plugins and restart KOReader: with both installed, screens are hooked twice."
 msgstr "Aleph теперь в aleph.koplugin. Удалите старую папку readingboard.koplugin из koreader/plugins и перезапустите KOReader: если установлены обе, экраны перехватываются дважды."
+
+#: aleph_cweb_page.lua
+msgid "The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port (Calibre-Web: 8083)."
+msgstr "Соединение было прервано. Проверьте, что адрес начинается с http:// (а не https://, если только ваш сервер его не использует) и указан правильный порт (Calibre-Web: 8083)."
+
+#: aleph_cweb_page.lua
+msgid "The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port."
+msgstr "Соединение было прервано. Проверьте, что адрес начинается с http:// (а не https://, если только ваш сервер его не использует) и указан правильный порт."
+
+#: aleph_board_widgets.lua
+msgid "Book news headlines from The Booksheet"
+msgstr "Заголовки книжных новостей из The Booksheet"
+
+#: aleph_board_widgets.lua
+msgid "Install The Booksheet plugin to see book news here."
+msgstr "Установите плагин The Booksheet, чтобы видеть здесь книжные новости."
+
+#: aleph_board_widgets.lua
+msgid "Open The Booksheet once and its headlines appear here."
+msgstr "Откройте The Booksheet один раз, и его заголовки появятся здесь."
+
+#: aleph_board_widgets.lua
+msgid "The Booksheet is not installed, or is turned off in KOReader's plugin manager."
+msgstr "The Booksheet не установлен или отключён в менеджере плагинов KOReader."
+
+#: aleph_bo
+msgid "Synced your library"
+msgstr "Библиотека синхронизирована"
+
+#: aleph_bo
+msgid "Synced this book"
+msgstr "Книга синхронизирована"
+
+#: aleph_bo
+msgid "Sent reading progress"
+msgstr "Прогресс чтения отправлен"
+
+#: aleph_bo
+msgid "Pulled reading progress"
+msgstr "Прогресс чтения получен"
+
+#: aleph_bo
+msgid "Connection test passed"
+msgstr "Проверка соединения пройдена"
+
+#: aleph_bo
+msgid "Skipped a book not in BookOrbit"
+msgstr "Пропущена книга, которой нет в BookOrbit"
+
+#: aleph_bo
+msgid "Library sync failed"
+msgstr "Не удалось синхронизировать библиотеку"
+
+#: aleph_bo
+msgid "Book sync failed"
+msgstr "Не удалось синхронизировать книгу"
+
+#: aleph_bo
+msgid "Could not send progress"
+msgstr "Не удалось отправить прогресс"
+
+#: aleph_bo
+msgid "Could not pull progress"
+msgstr "Не удалось получить прогресс"
+
+#: aleph_bo
+msgid "Could not match the open book"
+msgstr "Не удалось сопоставить открытую книгу"
+
+#: aleph_bo
+msgid "Changes are waiting to send"
+msgstr "Изменения ждут отправки"
+
+#: aleph_bo
+msgid "Connection test failed"
+msgstr "Проверка соединения не пройдена"
+
+#: aleph_bo
+msgid "Update check failed"
+msgstr "Не удалось проверить обновления"
+
+#: aleph_bo
+msgid "Highlight sync needs attention"
+msgstr "Синхронизация выделений требует внимания"
+
+#: aleph_bo
+msgid "login failed"
+msgstr "ошибка входа"
+
+#: aleph_bo
+msgid "server not reachable"
+msgstr "сервер недоступен"
+
+#: aleph_bo
+msgid "server request failed"
+msgstr "запрос к серверу не удался"
+
+#: aleph_bo
+msgid "invalid server response"
+msgstr "неверный ответ сервера"
+
+#: aleph_bo
+msgid "server update required"
+msgstr "требуется обновление сервера"
+
+#: aleph_bo
+msgid "request too large"
+msgstr "слишком большой запрос"
+
+#: aleph_bo
+msgid "background request interrupted"
+msgstr "фоновый запрос прерван"
+
+#: aleph_bo
+msgid "partial sync failure"
+msgstr "частичный сбой синхронизации"
+
+#: aleph_bo
+msgid "lifecycle sync could not be saved"
+msgstr "не удалось сохранить синхронизацию"
+
+#: aleph_bo
+msgid "server error %1"
+msgstr "ошибка сервера %1"
+
+#: aleph_bo
+msgid "unknown error"
+msgstr "неизвестная ошибка"
+
+#: aleph_bo
+msgid "%1 reading events, %2 highlights uploaded"
+msgstr "%1 событий чтения, %2 выделений отправлено"
+
+#: aleph_bo
+msgid "%1 books, %2 reading events, %3 highlights"
+msgstr "книг: %1, событий чтения: %2, выделений: %3"
+
+#: aleph_bo
+msgid "%1. %2"
+msgstr "%1. %2"
+
+#: aleph_bo
+msgid "1 book needs to be opened and synced once to recover its reading history."
+msgid_plural "%1 books need to be opened and synced once to recover their reading history."
+msgstr[0] "%1 книгу нужно один раз открыть и синхронизировать, чтобы восстановить историю чтения."
+msgstr[1] "%1 книги нужно один раз открыть и синхронизировать, чтобы восстановить историю чтения."
+msgstr[2] "%1 книг нужно один раз открыть и синхронизировать, чтобы восстановить историю чтения."
+
+#: aleph_bo
+msgid "Progress pushed"
+msgstr "Прогресс отправлен"
+
+#: aleph_bo
+msgid "Progress pulled"
+msgstr "Прогресс получен"
+
+#: aleph_bo
+msgid "Connection test succeeded"
+msgstr "Проверка соединения успешна"
+
+#: aleph_bo
+msgid "Highlights: %1 sent, %2 received"
+msgstr "Выделения: отправлено %1, получено %2"
+
+#: aleph_bo
+msgid "Sync failed"
+msgstr "Синхронизация не удалась"
+
+#: aleph_bo
+msgid "BookOrbit (%1)"
+msgstr "BookOrbit (%1)"
+
+#: aleph_bo
+msgid "Stay here"
+msgstr "Остаться здесь"
+
+#: aleph_bo
+msgid "BookOrbit sign-in failed. Check your account"
+msgstr "Не удалось войти в BookOrbit. Проверьте учётную запись"
+
+#: aleph_bo
+msgid "BookOrbit server not reachable"
+msgstr "Сервер BookOrbit недоступен"
+
+#: aleph_bo
+msgid "This book is not in your BookOrbit library"
+msgstr "Этой книги нет в вашей библиотеке BookOrbit"
+
+#: aleph_bo
+msgid "Some of it could not be sent to BookOrbit. It is tried again next time."
+msgstr "Часть данных не удалось отправить в BookOrbit. Попытка повторится в следующий раз."
+
+#: aleph_bo
+msgid "Synced with BookOrbit"
+msgstr "Синхронизировано с BookOrbit"
+
+#: aleph_bo
+msgid "1 reading event."
+msgid_plural "%1 reading events."
+msgstr[0] "%1 событие чтения."
+msgstr[1] "%1 события чтения."
+msgstr[2] "%1 событий чтения."
+
+#: aleph_bo
+msgid "Highlights synced: %1 uploaded, %2 applied, %3 deleted."
+msgstr "Выделения синхронизированы: отправлено %1, применено %2, удалено %3."
+
+#: aleph_bo
+msgid "BookOrbit server needs an update for two-way highlights."
+msgstr "Для двусторонней синхронизации выделений нужно обновить сервер BookOrbit."
+
+#: aleph_bo
+msgid "Two-way highlight and bookmark sync is disabled."
+msgstr "Двусторонняя синхронизация выделений и закладок отключена."
+
+#: aleph_bo
+msgid "Progress was not changed."
+msgstr "Прогресс не изменён."
+
+#: aleph_bo
+msgid "Some uploads failed and will retry on the next sync."
+msgstr "Часть отправок не удалась, они повторятся при следующей синхронизации."
+
+#: aleph_bo
+msgid "Book synced"
+msgstr "Книга синхронизирована"
+
+#: aleph_bo
+msgid "BookOrbit sync is already running"
+msgstr "Синхронизация с BookOrbit уже идёт"
+
+#: aleph_bo
+msgid "Sign in to BookOrbit first"
+msgstr "Сначала войдите в BookOrbit"
+
+#: aleph_bo
+msgid "BookOrbit: too many syncs are waiting. Connect to Wi-Fi and sync before closing more books."
+msgstr "BookOrbit: слишком много синхронизаций в очереди. Подключитесь к Wi-Fi и синхронизируйте, прежде чем закрывать другие книги."
+
+#: aleph_bo
+msgid "BookOrbit could not save a sync"
+msgstr "BookOrbit не смог сохранить синхронизацию"
+
+#: aleph_bo
+msgid "BookOrbit: many syncs are waiting. Connect to Wi-Fi soon to send them."
+msgstr "BookOrbit: в очереди много синхронизаций. Подключитесь к Wi-Fi, чтобы отправить их."
+
+#: aleph_bo
+msgid "BookOrbit: changes for a book wait until that book is on this device."
+msgstr "BookOrbit: изменения книги ждут, пока она появится на этом устройстве."
+
+#: aleph_bo
+msgid "BookOrbit: a book's sync keeps failing and was set aside. Open the book and use Sync to try again."
+msgstr "BookOrbit: синхронизация книги постоянно не удаётся и отложена. Откройте книгу и нажмите «Синхронизировать», чтобы повторить."
+
+#: aleph_bo
+msgid "BookOrbit: waiting for another sync to finish"
+msgstr "BookOrbit: ожидание окончания другой синхронизации"
+
+#: aleph_bo
+msgid "BookOrbit: this book's data could not be read."
+msgstr "BookOrbit: не удалось прочитать данные этой книги."
+
+#: aleph_bo
+msgid "BookOrbit: the open book changed. Sync again."
+msgstr "BookOrbit: открытая книга сменилась. Синхронизируйте ещё раз."
+
+#: aleph_bo
+msgid "Sign in to BookOrbit first: Settings > Library > BookOrbit sync."
+msgstr "Сначала войдите в BookOrbit: Настройки > Библиотека > Синхронизация с BookOrbit."
+
+#: aleph_bo
+msgid "BookOrbit: %1 highlight(s) updated"
+msgstr "BookOrbit: обновлено выделений: %1"
+
+#: aleph_bo
+msgid "BookOrbit: %1 bookmark(s) updated"
+msgstr "BookOrbit: обновлено закладок: %1"
+
+#: aleph_bo
+msgid "Failed: %1. Skipped: %2."
+msgstr "Ошибок: %1. Пропущено: %2."
+
+#: aleph_bo
+msgid "Bookmarks: %1 uploaded, %2 applied, %3 deleted."
+msgstr "Закладки: отправлено %1, применено %2, удалено %3."
+
+#: aleph_bo
+msgid "Bookmarks failed: %1."
+msgstr "Ошибок в закладках: %1."
+
+#: aleph_bo
+msgid "%1 closed book(s) updated."
+msgstr "Обновлено закрытых книг: %1."
+
+#: aleph_bo
+msgid "%1 book(s) skipped: the copy on this device is a different file from the one in BookOrbit."
+msgstr "Пропущено книг: %1 — копия на устройстве не совпадает с файлом в BookOrbit."
+
+#: aleph_bo
+msgid "none"
+msgstr "нет"
+
+#: aleph_bo
+msgid "Could not sync progress with BookOrbit"
+msgstr "Не удалось синхронизировать прогресс с BookOrbit"
+
+#: aleph_bo
+msgid "Now at %1, from %2"
+msgstr "Теперь на %1, с %2"
+
+#: aleph_bo
+msgid "Now at %1"
+msgstr "Теперь на %1"
+
+#: aleph_bo
+msgid "No book is open"
+msgstr "Нет открытой книги"
+
+#: aleph_bo
+msgid "The open book changed. Sync again"
+msgstr "Открытая книга сменилась. Синхронизируйте ещё раз"
+
+#: aleph_bo
+msgid "Could not check BookOrbit's position"
+msgstr "Не удалось проверить позицию в BookOrbit"
+
+#: aleph_bo
+msgid "Kept your place. BookOrbit is further ahead."
+msgstr "Ваша позиция сохранена. В BookOrbit вы дальше."
+
+#: aleph_bo
+msgid "Progress sent to BookOrbit"
+msgstr "Прогресс отправлен в BookOrbit"
+
+#: aleph_bo
+msgid "BookOrbit has no position for this book yet"
+msgstr "В BookOrbit ещё нет позиции для этой книги"
+
+#: aleph_bo
+msgid "Already in sync"
+msgstr "Уже синхронизировано"
+
+#: aleph_bo
+msgid "Not available"
+msgstr "Недоступно"
+
+#: aleph_bo
+msgid "Last sync did not work (%1): %2"
+msgstr "Последняя синхронизация не удалась (%1): %2"
+
+#: aleph_bo
+msgid "Last sync: %1"
+msgstr "Последняя синхронизация: %1"
+
+#: aleph_bo
+msgid "Not synced yet"
+msgstr "Ещё не синхронизировано"
+
+#: aleph_bo
+msgid "BookOrbit account"
+msgstr "Учётная запись BookOrbit"
+
+#: aleph_bo
+msgid "Sync with BookOrbit"
+msgstr "Синхронизировать с BookOrbit"
+
+#: aleph_bo
+msgid "Place, status and stars of the books BookOrbit knows"
+msgstr "Позиция, статус и оценки книг, известных BookOrbit"
+
+#: aleph_bo
+msgid "Sign out of BookOrbit"
+msgstr "Выйти из BookOrbit"
+
+#: aleph_bo
+msgid "BookOrbit sync"
+msgstr "Синхронизация с BookOrbit"
+
+#: aleph_bo
+msgid "Your place in a book, its status and its stars go both ways with BookOrbit, for the books BookOrbit has (the same file). Sign in with the KOReader account made in BookOrbit under Settings → KOReader. While it is on, Aleph's Dropbox sync leaves books alone; reading goals and statistics still use Dropbox. Highlights, notes and reading time will follow in later updates."
+msgstr "Позиция в книге, её статус и оценка синхронизируются с BookOrbit в обе стороны — для книг, которые есть в BookOrbit (тот же файл). Войдите с учётной записью KOReader, созданной в BookOrbit в разделе Настройки → KOReader. Пока синхронизация включена, синхронизация Aleph через Dropbox не трогает книги; цели и статистика чтения по-прежнему идут через Dropbox. Выделения, заметки и время чтения появятся в следующих обновлениях."
+
+#: aleph_bo
+msgid "That is not a server address. Example: https://books.example.com"
+msgstr "Это не адрес сервера. Пример: https://books.example.com"
+
+#: aleph_bo
+msgid "BookOrbit: checking the account…"
+msgstr "BookOrbit: проверка учётной записи…"
+
+#: aleph_bo
+msgid "BookOrbit did not accept that username or password. Use the KOReader account from BookOrbit's Settings → KOReader."
+msgstr "BookOrbit не принял это имя пользователя или пароль. Используйте учётную запись KOReader из Настройки → KOReader в BookOrbit."
+
+#: aleph_bo
+msgid "BookOrbit could not be reached (%1). Check the address and that the server is on."
+msgstr "Не удалось связаться с BookOrbit (%1). Проверьте адрес и что сервер включён."
+
+#: aleph_bo
+msgid "Signed in to BookOrbit as %1. Sync is on."
+msgstr "Вход в BookOrbit как %1. Синхронизация включена."
+
+#: aleph_bo
+msgid "BookOrbit's address"
+msgstr "Адрес BookOrbit"
+
+#: aleph_bo
+msgid "Next"
+msgstr "Далее"
+
+#: aleph_bo
+msgid "KOReader username in BookOrbit"
+msgstr "Имя пользователя KOReader в BookOrbit"
+
+#: aleph_bo
+msgid "Sign in"
+msgstr "Войти"
+
+#: aleph_bo
+msgid "BookOrbit sync waits for Wi-Fi"
+msgstr "Синхронизация с BookOrbit ждёт Wi-Fi"
+
+#: aleph_bo
+msgid "KOReader does not turn Wi-Fi on by itself, so BookOrbit syncs only while Wi-Fi is on. To sync whenever needed, set KOReader's Network → Action when Wi-Fi is off to Turn on."
+msgstr "KOReader не включает Wi-Fi сам, поэтому BookOrbit синхронизирует только при включённом Wi-Fi. Чтобы синхронизировать в любой момент, в разделе «Сеть» KOReader установите «Действие при выключенном Wi-Fi» на «Включить»."
+
+#: aleph_bo
+msgid "Sign out of BookOrbit?"
+msgstr "Выйти из BookOrbit?"
+
+#: aleph_bo
+msgid "Sync with BookOrbit stops on this e-reader. Your books and what was synced stay as they are."
+msgstr "Синхронизация с BookOrbit на этой читалке прекратится. Ваши книги и уже синхронизированное останутся как есть."
+
+#: aleph_bo
+msgid "Sign out"
+msgstr "Выйти"
+
+#: aleph_bo
+msgid "Sync stopped"
+msgstr "Синхронизация остановлена"
+
+#: aleph_bo
+msgid "What synced so far is kept. The rest syncs next time."
+msgstr "Уже синхронизированное сохранено. Остальное синхронизируется в следующий раз."
+
+#: aleph_bo
+msgid "Sign-in failed"
+msgstr "Не удалось войти"
+
+#: aleph_bo
+msgid "Check your KOReader login in BookOrbit: Settings, KOReader."
+msgstr "Проверьте вход KOReader в BookOrbit: Настройки, KOReader."
+
+#: aleph_bo
+msgid "BookOrbit sign-in failed"
+msgstr "Не удалось войти в BookOrbit"
+
+#: aleph_bo
+msgid "BookOrbit is not reachable"
+msgstr "BookOrbit недоступен"
+
+#: aleph_bo
+msgid "Check the connection and try again."
+msgstr "Проверьте соединение и попробуйте снова."
+
+#: aleph_bo
+msgid "The server could not finish the sync"
+msgstr "Сервер не смог завершить синхронизацию"
+
+#: aleph_bo
+msgid "Try again in a moment."
+msgstr "Попробуйте снова чуть позже."
+
+#: aleph_bo
+msgid "Highlights updated: %1 applied, %2 deleted, %3 closed book(s)."
+msgstr "Выделения обновлены: применено %1, удалено %2, закрытых книг: %3."
+
+#: aleph_bo
+msgid "Some books failed and will retry on the next sync."
+msgstr "Некоторые книги не удалось синхронизировать, они повторятся в следующий раз."
+
+#: aleph_bo
+msgid "Books rechecked"
+msgstr "Книги перепроверены"
+
+#: aleph_bo
+msgid "Library synced"
+msgstr "Библиотека синхронизирована"
+
+#: aleph_bo
+msgid "books matched"
+msgstr "книг сопоставлено"
+
+#: aleph_bo
+msgid "reading events"
+msgstr "событий чтения"
+
+#: aleph_bo
+msgid "highlights"
+msgstr "выделений"
+
+#: aleph_bo
+msgid "BookOrbit sync: reading local library (%1)"
+msgstr "Синхронизация с BookOrbit: чтение локальной библиотеки (%1)"
+
+#: aleph_bo
+msgid "Reading library"
+msgstr "Чтение библиотеки"
+
+#: aleph_bo
+msgid "BookOrbit sync: matching books..."
+msgstr "Синхронизация с BookOrbit: сопоставление книг..."
+
+#: aleph_bo
+msgid "Matching books"
+msgstr "Сопоставление книг"
+
+#: aleph_bo
+msgid "BookOrbit sync: uploading reading data (%1/%2)"
+msgstr "Синхронизация с BookOrbit: отправка данных чтения (%1/%2)"
+
+#: aleph_bo
+msgid "Reading data %1/%2"
+msgstr "Данные чтения %1/%2"
+
+#: aleph_bo
+msgid "BookOrbit sync: checking books (%1/%2)"
+msgstr "Синхронизация с BookOrbit: проверка книг (%1/%2)"
+
+#: aleph_bo
+msgid "Checking %1/%2"
+msgstr "Проверка %1/%2"
+
+#: aleph_bo
+msgid "BookOrbit sync: syncing highlights (%1/%2)"
+msgstr "Синхронизация с BookOrbit: синхронизация выделений (%1/%2)"
+
+#: aleph_bo
+msgid "Highlights %1/%2"
+msgstr "Выделения %1/%2"
+
+#: aleph_bo
+msgid "A sync is already running"
+msgstr "Синхронизация уже идёт"
+
+#: aleph_bo
+msgid "Syncing this book first. Try again shortly."
+msgstr "Сначала синхронизируется эта книга. Попробуйте чуть позже."
+
+#: aleph_bo
+msgid "Sign in to BookOrbit first."
+msgstr "Сначала войдите в BookOrbit."
+
+#: aleph_bo
+msgid "Rechecking every book against BookOrbit. This may take a while."
+msgstr "Перепроверка всех книг в BookOrbit. Это может занять время."
+
+#: aleph_bo
+msgid "Syncing to BookOrbit. This may take a while on first run."
+msgstr "Синхронизация с BookOrbit. В первый раз это может занять время."
+
+#: aleph_bo
+msgid "Rechecking"
+msgstr "Перепроверка"
+
+#: aleph_bo
+msgid "Starting"
+msgstr "Запуск"
+
+#: aleph_bo
+msgid "BookOrbit: %1 (%2 of %3)"
+msgstr "BookOrbit: %1 (%2 из %3)"
+
+#: aleph_bo
+msgid "BookOrbit: %1"
+msgstr "BookOrbit: %1"
+
+#: aleph_bo
+msgid "Books sync with BookOrbit while BookOrbit sync is on (Settings > Library)."
+msgstr "Книги синхронизируются с BookOrbit, пока включена синхронизация с BookOrbit (Настройки > Библиотека)."
+
+#: aleph_dropbox_connect
+msgid "connected (Aleph's folder in Apps)"
+msgstr "подключено (папка Aleph в Apps)"
+
+#: aleph_dropbox_connect
+msgid "Connect Aleph to Dropbox"
+msgstr "Подключить Aleph к Dropbox"
+
+#: aleph_dropbox_connect
+msgid "Sign in to Dropbox and tap Allow."
+msgstr "Войдите в Dropbox и нажмите «Разрешить»."
+
+#: aleph_dropbox_connect
+msgid "Connect to Dropbox"
+msgstr "Подключиться к Dropbox"
+
+#: aleph_dropbox_connect
+msgid "Dropbox then shows a code. Copy it, come back to this page and paste it here:"
+msgstr "Затем Dropbox покажет код. Скопируйте его, вернитесь на эту страницу и вставьте сюда:"
+
+#: aleph_dropbox_connect
+msgid "Code from Dropbox"
+msgstr "Код из Dropbox"
+
+#: aleph_dropbox_connect
+msgid "Send to my e-reader"
+msgstr "Отправить на читалку"
+
+#: aleph_dropbox_connect
+msgid "Aleph only gets its own folder in your Dropbox (Apps/Aleph), not your other files."
+msgstr "Aleph получает доступ только к своей папке в Dropbox (Apps/Aleph), а не к другим файлам."
+
+#: aleph_dropbox_connect
+msgid "Not here"
+msgstr "Не здесь"
+
+#: aleph_dropbox_connect
+msgid "Open the address shown on your e-reader."
+msgstr "Откройте адрес, показанный на читалке."
+
+#: aleph_dropbox_connect
+msgid "No code"
+msgstr "Нет кода"
+
+#: aleph_dropbox_connect
+msgid "Paste the code Dropbox showed after Allow, then send it again."
+msgstr "Вставьте код, который Dropbox показал после «Разрешить», и отправьте снова."
+
+#: aleph_dropbox_connect
+msgid "Code sent"
+msgstr "Код отправлен"
+
+#: aleph_dropbox_connect
+msgid "Look at your e-reader: it finishes connecting there. You can close this page."
+msgstr "Посмотрите на читалку: подключение завершится там. Эту страницу можно закрыть."
+
+#: aleph_dropbox_connect
+msgid "Connecting to Dropbox…"
+msgstr "Подключение к Dropbox…"
+
+#: aleph_dropbox_connect
+msgid "Dropbox did not accept that code (it works once, for a few minutes). Tap Connect to Dropbox again for a new one."
+msgstr "Dropbox не принял этот код (он действует один раз и несколько минут). Нажмите «Подключиться к Dropbox» снова, чтобы получить новый."
+
+#: aleph_dropbox_connect
+msgid "Could not finish connecting (%1). Check Wi-Fi and try again."
+msgstr "Не удалось завершить подключение (%1). Проверьте Wi-Fi и попробуйте снова."
+
+#: aleph_dropbox_connect
+msgid "Dropbox is connected. Aleph sync is on: do the same on your other e-reader."
+msgstr "Dropbox подключён. Синхронизация Aleph включена: сделайте то же на другой читалке."
+
+#: aleph_dropbox_connect
+msgid "Stopped listening after %1 minutes. Open Connect Dropbox again."
+msgstr "Ожидание остановлено через %1 мин. Откройте «Подключить Dropbox» снова."
+
+#: aleph_dropbox_connect
+msgid "Connect Dropbox"
+msgstr "Подключить Dropbox"
+
+#: aleph_dropbox_connect
+msgid "On your phone or computer, on the same Wi-Fi as this e-reader, scan this code or open the address below. Then follow the page: connect to Dropbox, tap Allow, and paste the code Dropbox shows."
+msgstr "На телефоне или компьютере в той же сети Wi-Fi, что и читалка, отсканируйте этот код или откройте адрес ниже. Затем следуйте странице: подключитесь к Dropbox, нажмите «Разрешить» и вставьте код, который покажет Dropbox."
+
+#: aleph_dropbox_connect
+msgid "Type the code here"
+msgstr "Ввести код здесь"
+
+#: aleph_dropbox_connect
+msgid "too many wrong addresses"
+msgstr "слишком много неверных адресов"
+
+#: aleph_dropbox_connect
+msgid "Connect"
+msgstr "Подключить"
+
+#: aleph_dropbox_connect
+msgid "Connect Dropbox cannot start here"
+msgstr "Здесь нельзя запустить «Подключить Dropbox»"
+
+#: aleph_dropbox_connect
+msgid "This device gives Aleph no secure random numbers, which the connection needs to be safe. Set up Dropbox the manual way instead (see Aleph's wiki: Connect Dropbox to KOReader)."
+msgstr "Это устройство не даёт Aleph безопасных случайных чисел, нужных для безопасного подключения. Настройте Dropbox вручную (см. вики Aleph: Connect Dropbox to KOReader)."
+
+#: aleph_dropbox_connect
+msgid "Use this only on your own Wi-Fi (at home), not on a public or shared one."
+msgstr "Используйте это только в своей сети Wi-Fi (дома), а не в общественной или общей."
+
+#: aleph_dropbox_connect
+msgid "Disconnect Dropbox?"
+msgstr "Отключить Dropbox?"
+
+#: aleph_dropbox_connect
+msgid "Aleph sync stops on this e-reader, and Aleph forgets its Dropbox sign-in here. Your files in Dropbox stay where they are."
+msgstr "Синхронизация Aleph на этой читалке остановится, и Aleph забудет здесь вход в Dropbox. Ваши файлы в Dropbox останутся на месте."
+
+#: aleph_dropbox_connect
+msgid "Disconnect"
+msgstr "Отключить"
+
+#: aleph_dropbox_connect
+msgid "Disconnected. Dropbox withdrew this sign-in too."
+msgstr "Отключено. Dropbox тоже отозвал этот вход."
+
+#: aleph_dropbox_connect
+msgid "Disconnected here. Dropbox could not be told (no Wi-Fi?)."
+msgstr "Отключено здесь. Не удалось сообщить Dropbox (нет Wi-Fi?)."
+
+#: aleph_dropbox_connect
+msgid "To remove Aleph's access to your Dropbox completely (also for your other e-reader): dropbox.com → Settings → Connected apps → Aleph → Disconnect."
+msgstr "Чтобы полностью убрать доступ Aleph к Dropbox (и для другой читалки): dropbox.com → Настройки → Подключённые приложения → Aleph → Отключить."
+
+#: aleph_dropbox_connect
+msgid "This Dropbox was set up by hand in KOReader's Cloud storage, which still keeps its sign-in: remove it there too (long-press it → %1)."
+msgstr "Этот Dropbox был настроен вручную в облачном хранилище KOReader, где вход ещё хранится: удалите его и там (долгое нажатие → %1)."
+
+#: aleph_dropbox_connect
+msgid "Remove server"
+msgstr "Удалить сервер"
+
+#: aleph_dropbox_connect
+msgid "Dropbox disconnected"
+msgstr "Dropbox отключён"
+
+#: aleph_dropbox_connect
+msgid "Confirm the account on this e-reader."
+msgstr "Подтвердите учётную запись на этой читалке."
+
+#: aleph_dropbox_connect
+msgid "Connect this Dropbox account?"
+msgstr "Подключить эту учётную запись Dropbox?"
+
+#: aleph_dropbox_connect
+msgid "If this is not your account, tap Cancel."
+msgstr "Если это не ваша учётная запись, нажмите «Отмена»."
+
+#: aleph_dropbox_connect
+msgid "Not connected: that sign-in was withdrawn. Tap Connect to Dropbox on the page to try again."
+msgstr "Не подключено: этот вход отозван. Нажмите «Подключиться к Dropbox» на странице, чтобы попробовать снова."
+
+#: aleph_dropbox_connect
+msgid "This device gives Aleph no secure random numbers, which the code needs, so the cookie cannot be received here."
+msgstr "Это устройство не даёт Aleph безопасных случайных чисел, нужных для кода, поэтому cookie здесь получить нельзя."
+
+#: aleph_dropbox_connect
+msgid "Disconnect Dropbox"
+msgstr "Отключить Dropbox"
+
+msgid "An old version of the browser extension tried to send the cookie unencrypted: update it to 1.1.0 or newer."
+msgstr "Старая версия расширения браузера попыталась отправить cookie без шифрования: обновите его до 1.1.0 или новее."
+
+msgid "Adding to Goodreads…"
+msgstr "Добавление в Goodreads…"
+
+msgid "Added to Goodreads Want to read"
+msgstr "Добавлено в «Хочу прочитать» на Goodreads"
+
+msgid "Already on Goodreads (%1): left as it is"
+msgstr "Уже есть на Goodreads (%1): оставлено как есть"
+
+msgid "Saved in The Booksheet. Not sent to Goodreads: no Wi-Fi."
+msgstr "Сохранено в The Booksheet. В Goodreads не отправлено: нет Wi-Fi."
+
+msgid "Also add to Goodreads Want to read?\n\n%1"
+msgstr "Добавить также в «Хочу прочитать» на Goodreads?\n\n%1"
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Light above 50%"
+msgstr "Подсветка выше 50%"
+
+msgid "Charging"
+msgstr "Заряжается"
+
+msgid "Learning your usage…"
+msgstr "Изучаю, как вы пользуетесь…"
+
+msgid "%1: +%2%/h"
+msgstr "%1: +%2%/ч"
+
+msgid "Reading: %1%/h"
+msgstr "Чтение: %1%/ч"
+
+msgid "At this week's pace"
+msgstr "В темпе этой недели"
+
+msgid "not enough data yet"
+msgstr "пока мало данных"
+
+msgid "Reading only"
+msgstr "Только чтение"
+
+msgid "Now"
+msgstr "Сейчас"
+
+msgid "Nothing used yet"
+msgstr "Пока ничего не израсходовано"
+
+msgid "Home and menus"
+msgstr "Главная и меню"
+
+msgid "Asleep"
+msgstr "Сон"
+
+msgid "Since the last charge (%1)"
+msgstr "С последней зарядки (%1)"
+
+msgid "%1% a day"
+msgstr "%1% в день"
+
+msgid "%1% an hour"
+msgstr "%1% в час"
+
+msgid "How fast it drops (last 7 days)"
+msgstr "Как быстро садится (последние 7 дней)"
+
+msgid "%1%/h"
+msgstr "%1%/ч"
+
+msgid "%1 on, %2 off"
+msgstr "%1 вкл., %2 выкл."
+
+msgid "Not enough data yet"
+msgstr "Пока мало данных"
+
+msgid "It needs half an hour with and without each."
+msgstr "Нужно по полчаса с каждым включённым и выключенным."
+
+msgid "What costs extra (awake, on against off)"
+msgstr "Что расходует больше (не во сне, вкл. против выкл.)"
+
+msgid "KOReader cannot tell what uses power, so these compare how fast the battery drops with each thing on or off. The percent moves in whole steps, so a few days of use make them reliable. %1 lines in the log."
+msgstr "KOReader не знает, что расходует энергию, поэтому здесь сравнивается, как быстро садится батарея, когда что-то включено или выключено. Процент меняется целыми шагами, так что за несколько дней цифры становятся надёжными. Строк в журнале: %1."
+
+msgid "Battery left, and what drains it"
+msgstr "Остаток батареи и что её расходует"
+
+msgid "Since the last charge"
+msgstr "С последней зарядки"
+
+msgid "What costs extra"
+msgstr "Что расходует больше"
+
+msgid "reading %1%/h"
+msgstr "чтение %1%/ч"
+
+msgid "asleep %1%/day"
+msgstr "сон %1%/день"
+
+msgid "Pace"
+msgstr "Темп"
+
+msgid "Tap for the full breakdown"
+msgstr "Нажмите, чтобы увидеть всё"
+
+msgid "Since the last charge: %1"
+msgstr "С последней зарядки: %1"
+
+msgid "Aleph: battery details"
+msgstr "Aleph: подробности о батарее"
+
+msgid "about 1 day"
+msgid_plural "about %1 days"
+msgstr[0] "около %1 дня"
+msgstr[1] "около %1 дней"
+msgstr[2] "около %1 дней"
+
+msgid "about 1 hour"
+msgid_plural "about %1 hours"
+msgstr[0] "около %1 часа"
+msgstr[1] "около %1 часов"
+msgstr[2] "около %1 часов"
+
+msgid "This widget cannot be smaller."
+msgstr "Этот виджет нельзя сделать меньше."
+
+msgid "This widget cannot be larger."
+msgstr "Этот виджет нельзя сделать больше."
+
+msgid "Width"
+msgstr "Ширина"
+
+msgid "Height"
+msgstr "Высота"
+
+msgid "Added by hand"
+msgstr "Добавлено вручную"
+
+msgid "From Goodreads"
+msgstr "Из Goodreads"
+
+msgid "On %1"
+msgstr "На %1"
+
+msgid "Reading goal"
+msgstr "Цель по чтению"
+
+msgid "%1 of %2 books in %3"
+msgstr "%1 из %2 книг в %3"
+
+msgid "Add a book read elsewhere"
+msgstr "Добавить книгу, прочитанную не здесь"
+
+msgid "Folders not counted"
+msgstr "Папки, которые не считаются"
+
+msgid "Not counted"
+msgstr "Не считаются"
+
+msgid "No books finished in %1 yet."
+msgstr "В %1 пока нет прочитанных книг."
+
+msgid "Change the finished day"
+msgstr "Изменить день окончания"
+
+msgid "Now counted in %1."
+msgstr "Теперь считается в %1."
+
+msgid "Don't count it"
+msgstr "Не считать"
+
+msgid "Count it again"
+msgstr "Снова считать"
+
+msgid "Remove from the record"
+msgstr "Убрать из списка"
+
+msgid "Remove this book from the record of finished books? It no longer counts for any year."
+msgstr "Убрать эту книгу из списка прочитанных? Она перестанет считаться в любом году."
+
+msgid "Its day is changed on the e-reader that finished it"
+msgstr "День меняется на ридере, где книга была дочитана"
+
+msgid "Book read elsewhere: title"
+msgstr "Книга, прочитанная не здесь: название"
+
+msgid "Author (or leave empty)"
+msgstr "Автор (или оставьте пустым)"
+
+msgid "The day you finished it"
+msgstr "День, когда вы её дочитали"
+
+msgid "Added: %1"
+msgstr "Добавлено: %1"
+
+msgid "Count again: %1"
+msgstr "Снова считать: %1"
+
+msgid "Add a folder…"
+msgstr "Добавить папку…"
+
+msgid "Folder not counted."
+msgstr "Папка не считается."
+
+msgid "Books in these folders are never counted (articles, Wallabag, News downloader)."
+msgstr "Книги из этих папок никогда не считаются (статьи, Wallabag, News downloader)."
+
+msgid "Folder not counted. 1 book taken off the record."
+msgid_plural "Folder not counted. %1 books taken off the record."
+msgstr[0] "Папка не считается. Из списка убрана %1 книга."
+msgstr[1] "Папка не считается. Из списка убрано %1 книги."
+msgstr[2] "Папка не считается. Из списка убрано %1 книг."
+
+msgid "Sort series without articles"
+msgstr "Сортировать серии без артиклей"
+
+msgid "“The Expanse” under E, “La Passe-miroir” under P"
+msgstr "«The Expanse» на E, «La Passe-miroir» на P"
+
+msgid "Off: “The Expanse” under T"
+msgstr "Выключено: «The Expanse» на T"
+
+msgid "Move this widget to"
+msgstr "Переместить виджет на"
+
+msgid "Home has %1 pages, the most it can have."
+msgstr "На главной %1 страниц — это максимум."
+
+msgid "Remove %1?"
+msgstr "Удалить «%1»?"
+
+msgid "Add a page"
+msgstr "Добавить страницу"
+
+msgid "Its widget goes with it."
+msgid_plural "Its %1 widgets go with it."
+msgstr[0] "Её %1 виджет будет удалён вместе с ней."
+msgstr[1] "Её %1 виджета будут удалены вместе с ней."
+msgstr[2] "Её %1 виджетов будут удалены вместе с ней."
+
+msgid "Add a book"
+msgstr "Добавить книгу"
+
+msgid "Remove this read"
+msgstr "Убрать это прочтение"
+
+msgid "Remove this read? The book's other reads still count."
+msgstr "Убрать это прочтение? Другие прочтения книги по-прежнему считаются."
+
+msgid "Which book did you read again?"
+msgstr "Какую книгу вы перечитали?"
+
+msgid "The library could not be opened to choose a book."
+msgstr "Не удалось открыть библиотеку, чтобы выбрать книгу."
+
+msgid "A book on this device, read again"
+msgstr "Книга с этого устройства, перечитанная"
+
+msgid "A book read elsewhere (paper, audiobook)"
+msgstr "Книга, прочитанная не здесь (бумажная, аудиокнига)"
+
+msgid "Title not known yet"
+msgstr "Название пока неизвестно"
+
+msgid "%1 — %2 (%3 copies with the same Calibre or Goodreads id: check which to keep)"
+msgstr "%1 — %2 (%3 копии с одинаковым id Calibre или Goodreads: выберите, какую оставить)"
+
+msgid ""
+"%1 book(s) need a fresh copy: their file holds another book, or carries the same id as other books. Download the right file from Calibre-Web over each? Reading positions and notes stay.\n"
+"\n"
+"%2"
+msgstr ""
+"%1 книг(и) нужна новая копия: файл содержит другую книгу или тот же id, что и другие книги. Скачать правильный файл из Calibre-Web поверх каждой? Позиции чтения и заметки сохранятся.\n"
+"\n"
+"%2"
+
+msgid "Colour names in Bookmarks"
+msgstr "Названия цветов в Закладках"
+
+msgid "Under the colour circles; on by default on black-and-white screens"
+msgstr "Под цветными кружками; по умолчанию включено на чёрно-белых экранах"
+
+msgid "Standard widget sizes"
+msgstr "Стандартные размеры виджетов"
+
+msgid "Each widget's own sizes (S, M, L…) when editing Home, instead of the width and height steppers"
+msgstr "Собственные размеры каждого виджета (S, M, L…) при редактировании Главной вместо кнопок ширины и высоты"
+
+msgid "Reread"
+msgstr "Перечитано"
+
+msgid "Add a reread"
+msgstr "Добавить перечитывание"
+
+msgid "Rereads (%1)"
+msgstr "Перечитывания (%1)"
+
+msgid "Finished: %1"
+msgstr "Прочитано: %1"
+
+msgid "Rereads"
+msgstr "Перечитывания"
+
+msgid "No rereads yet."
+msgstr "Перечитываний пока нет."
+
+msgid "Reread: %1"
+msgstr "Перечитано: %1"
+
+msgid "Change the day"
+msgstr "Изменить день"
+
+msgid "The day you finished it again"
+msgstr "День, когда вы снова её дочитали"
+
+msgid "Could not save the day."
+msgstr "Не удалось сохранить день."
+
+msgid "Kept from an earlier copy of the file"
+msgstr "Сохранено от прежней копии файла"
+
+msgid "Book Marks in The Booksheet"
+msgstr "Book Marks в The Booksheet"
+
+msgid "Reviews from bookmarks.reviews among The Booksheet widget's headlines"
+msgstr "Рецензии с bookmarks.reviews среди заголовков виджета The Booksheet"
+
+msgid "This review could not be opened."
+msgstr "Не удалось открыть эту рецензию."
+
+msgid "Kindle"
+msgstr "Kindle"
+
+msgid "The Kindle's list of books could not be read"
+msgstr "Не удалось прочитать список книг Kindle"
+
+msgid "Look for lines starting “Aleph: Kindle library” in crash.log."
+msgstr "Найдите в crash.log строки, начинающиеся с «Aleph: Kindle library»."
+
+msgid "No Kindle books"
+msgstr "Нет книг Kindle"
+
+msgid "Books bought from Amazon or sent to this Kindle show here."
+msgstr "Здесь появляются книги, купленные на Amazon или отправленные на этот Kindle."
+
+msgid "This book is only in your Kindle account, not on this Kindle. Download it on the Kindle first."
+msgstr "Эта книга есть только в вашем аккаунте Kindle, а не на этом Kindle. Сначала загрузите её на Kindle."
+
+msgid "This book's DRM format cannot be opened in KOReader."
+msgstr "Формат DRM этой книги нельзя открыть в KOReader."
+
+msgid "This Kindle file format cannot be opened in KOReader."
+msgstr "Этот формат файлов Kindle нельзя открыть в KOReader."
+
+msgid "To open Kindle books, install the Kindle Virtual Library plugin (kindle.koplugin) and turn it on."
+msgstr "Чтобы открывать книги Kindle, установите плагин Kindle Virtual Library (kindle.koplugin) и включите его."
+
+msgid "This book's file is no longer on this Kindle. Refresh the library."
+msgstr "Файла этой книги больше нет на этом Kindle. Обновите библиотеку."
+
+msgid "This book cannot be opened."
+msgstr "Эту книгу нельзя открыть."
+
+msgctxt "Home widget"
+msgid "Place"
+msgstr "Разместить"
+
+msgid "There is not enough room on this page to put it there."
+msgstr "На этой странице недостаточно места, чтобы поставить его туда."
+
+msgid "There is no earlier layout to go back to."
+msgstr "Нет прежнего расположения, к которому можно вернуться."
+
+msgid "Let it flow"
+msgstr "Вернуть в поток"
+
+msgid "Tap where it should go"
+msgstr "Коснитесь места, куда его поставить"
+
+msgid "Let all flow"
+msgstr "Вернуть все в поток"
+
+msgid "Undo placement"
+msgstr "Отменить размещение"
+
+msgid "Let all widgets flow"
+msgstr "Вернуть все виджеты в поток"
+
+msgid "Undo free placement"
+msgstr "Отменить свободное размещение"
+
+msgid "Let all widgets flow?"
+msgstr "Вернуть все виджеты в поток?"
+
+msgid "Every widget you placed on any page goes back to flowing in its order. Widgets, sizes, colours and pages stay."
+msgstr "Каждый размещённый вами виджет на любой странице снова встаёт по порядку. Виджеты, размеры, цвета и страницы сохранятся."
+
+msgid "Undo free placement?"
+msgstr "Отменить свободное размещение?"
+
+msgid "Home goes back to how it was before you placed the first widget on this screen layout. Changes made since then, on any page, are undone too."
+msgstr "Главная вернётся к виду до того, как вы разместили первый виджет в этой раскладке экрана. Изменения, сделанные с тех пор на любой странице, тоже отменятся."
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "%1: the Kindle's download and kindle.koplugin's converted copy are deleted from this Kindle, with your place, highlights, notes, status and rating in KOReader (highlights and notes are first copied to aleph-backup).\n\nBooks bought from Amazon can be downloaded again on the Kindle. A document you sent to the Kindle comes back only if Amazon keeps it in your library. Your reading statistics are kept.\n\nThis cannot be undone."
+msgstr "%1: загрузка Kindle и сконвертированная копия kindle.koplugin удаляются с этого Kindle вместе с вашей позицией, выделениями, заметками, статусом и оценкой в KOReader (выделения и заметки сначала копируются в aleph-backup).\n\nКупленные на Amazon книги можно снова загрузить на Kindle. Отправленный на Kindle документ вернётся, только если Amazon хранит его в вашей библиотеке. Статистика чтения сохраняется.\n\nЭто нельзя отменить."
+
+msgid "%1: the Kindle's download is deleted from this Kindle. kindle.koplugin's converted copy stays, with your place, highlights and notes, in This device. If KOReader opened the Kindle file itself, what it kept about it is copied to aleph-backup first.\n\nBooks bought from Amazon can be downloaded again on the Kindle. A document you sent to the Kindle comes back only if Amazon keeps it in your library.\n\nThe download cannot be brought back here."
+msgstr "%1: загрузка Kindle удаляется с этого Kindle. Сконвертированная копия kindle.koplugin остаётся, с позицией, выделениями и заметками, в разделе «Это устройство». Если KOReader открывал сам файл Kindle, сохранённое им сначала копируется в aleph-backup.\n\nКупленные на Amazon книги можно снова загрузить на Kindle. Отправленный на Kindle документ вернётся, только если Amazon хранит его в вашей библиотеке.\n\nЗагрузку здесь вернуть нельзя."
+
+msgid "Remove the download and the converted copy?"
+msgstr "Удалить загрузку и сконвертированную копию?"
+
+msgid "Remove the download?"
+msgstr "Удалить загрузку?"
+
+msgid "A book open in the reader was not removed. Close it first, then remove it here."
+msgstr "Книга, открытая в читалке, не удалена. Сначала закройте её, затем удалите здесь."
+
+msgid "Could not remove:\n%1"
+msgstr "Не удалось удалить:\n%1"
+
+msgid "Removed %1."
+msgstr "Удалено: %1."
+
+msgid "Remove from this Kindle"
+msgstr "Удалить с этого Kindle"
+
+msgid "Remove the download"
+msgstr "Удалить загрузку"
+
+msgid "The converted copy stays, with its highlights"
+msgstr "Сконвертированная копия остаётся, с выделениями"
+
+msgid "Remove the download and the converted copy"
+msgstr "Удалить загрузку и сконвертированную копию"
+
+msgid "Highlights and notes are saved to aleph-backup first"
+msgstr "Выделения и заметки сначала сохраняются в aleph-backup"
+
+msgid "Only partly removed: its converted copy was deleted, the download was kept. crash.log says what went."
+msgstr "Удалено лишь частично: сконвертированная копия удалена, загрузка сохранена. В crash.log сказано, что удалено."
+
+msgid "Not removed: its file is reached through a link, which Aleph does not follow when deleting."
+msgstr "Не удалено: к файлу ведёт ссылка, а Aleph не переходит по ссылкам при удалении."
+
+msgctxt "Home widget"
+msgid "Move"
+msgstr "Переместить"
+
+msgctxt "Home widget"
+msgid "Auto"
+msgstr "Авто"
+
+msgid "It can't go further that way."
+msgstr "Дальше в эту сторону нельзя."
+
+msgid "Move widgets with arrows"
+msgstr "Перемещать виджеты стрелками"
+
+msgid "One Move button when editing Home, with arrows that move a widget one cell at a time, instead of Earlier, Later and Place"
+msgstr "Одна кнопка «Переместить» при настройке Главной, со стрелками, которые сдвигают виджет на одну клетку, вместо «Раньше», «Позже» и «Разместить»"
+
+msgid "Highlight of the day colours"
+msgstr "Цвета для «Выделения дня»"
+
+msgid "Every colour"
+msgstr "Все цвета"
+
+msgid "Tap the colours to show; none chosen shows every colour."
+msgstr "Коснитесь цветов, которые показывать; если не выбран ни один, показываются все."
+
+msgid "A picture of your own from this device"
+msgstr "Ваше изображение с этого устройства"
+
+msgid "The picture could not be shown"
+msgstr "Не удалось показать изображение"
+
+msgid "Tap to choose a picture"
+msgstr "Коснитесь, чтобы выбрать изображение"
+
+msgid "Show the whole picture"
+msgstr "Показать изображение целиком"
+
+msgid "Fill the tile"
+msgstr "Заполнить виджет"
+
+msgid "This is not a picture Aleph can show."
+msgstr "Aleph не может показать это изображение."
+
+msgid "The picture could not be copied."
+msgstr "Не удалось скопировать изображение."
+
+msgid "Aleph sync: WebDAV folder chosen."
+msgstr "Aleph sync: папка WebDAV выбрана."
+
+msgid "Aleph sync works with Dropbox or WebDAV. Choose a Dropbox or WebDAV folder."
+msgstr "Aleph sync работает с Dropbox или WebDAV. Выберите папку Dropbox или WebDAV."
+
+msgid "This KOReader has no Cloud storage list to choose a folder from. Use Connect Dropbox or Connect WebDAV."
+msgstr "В этом KOReader нет списка облачных хранилищ для выбора папки. Используйте «Подключить Dropbox» или «Подключить WebDAV»."
+
+msgid "Aleph sync: connect Dropbox or WebDAV first (Tools > Aleph sync)."
+msgstr "Aleph sync: сначала подключите Dropbox или WebDAV (Инструменты > Aleph sync)."
+
+msgid "Sync folder: "
+msgstr "Папка синхронизации: "
+
+msgid "Type the server's address, such as https://cloud.example.com/remote.php/dav/files/you"
+msgstr "Введите адрес сервера, например https://cloud.example.com/remote.php/dav/files/вы"
+
+msgid "The server did not accept the user name or password."
+msgstr "Сервер не принял имя пользователя или пароль."
+
+msgid "The server's certificate could not be checked."
+msgstr "Не удалось проверить сертификат сервера."
+
+msgid "This address does not answer as a WebDAV server. Check the address (for Nextcloud it ends in /remote.php/dav/files/your-user-name)."
+msgstr "По этому адресу не отвечает сервер WebDAV. Проверьте адрес (для Nextcloud он заканчивается на /remote.php/dav/files/ваше-имя-пользователя)."
+
+msgid "Connect WebDAV"
+msgstr "Подключить WebDAV"
+
+msgid "Turn on Wi-Fi first, then try again."
+msgstr "Сначала включите Wi-Fi, затем попробуйте снова."
+
+msgid "Checking the WebDAV server…"
+msgstr "Проверка сервера WebDAV…"
+
+msgid "Aleph made the folder %1 on the server and will sync through it."
+msgstr "Aleph создал на сервере папку %1 и будет синхронизировать через неё."
+
+msgid "Aleph will sync through this folder."
+msgstr "Aleph будет синхронизировать через эту папку."
+
+msgid "This address starts with http://, so your password and reading travel unencrypted. Use https:// if the server offers it."
+msgstr "Этот адрес начинается с http://, поэтому пароль и данные о чтении передаются без шифрования. Используйте https://, если сервер его поддерживает."
+
+msgid "Do the same on your other e-reader, with the same folder."
+msgstr "Сделайте то же самое на другой читалке, с той же папкой."
+
+msgid "WebDAV connected"
+msgstr "WebDAV подключён"
+
+msgid "Certificate not checked"
+msgstr "Сертификат не проверен"
+
+msgid "The server's certificate could not be checked (a home server often has its own). Connect anyway? Only do this for a server you know."
+msgstr "Не удалось проверить сертификат сервера (у домашнего сервера часто свой собственный). Всё равно подключиться? Делайте это только для знакомого сервера."
+
+msgid "Connect anyway"
+msgstr "Всё равно подключиться"
+
+msgid "WebDAV not connected"
+msgstr "WebDAV не подключён"
+
+msgid "Address, such as https://cloud.example.com/remote.php/dav/files/you"
+msgstr "Адрес, например https://cloud.example.com/remote.php/dav/files/вы"
+
+msgid "User name"
+msgstr "Имя пользователя"
+
+msgid "Password (an app password if the server offers them)"
+msgstr "Пароль (пароль приложения, если сервер их поддерживает)"
+
+msgid "Folder on the server, such as /Aleph sync"
+msgstr "Папка на сервере, например /Aleph sync"
+
+msgid "Disconnect WebDAV?"
+msgstr "Отключить WebDAV?"
+
+msgid "Aleph sync stops on this e-reader, and Aleph forgets the server's address and password here. Your files on the server stay where they are."
+msgstr "Aleph sync остановится на этой читалке, и Aleph забудет здесь адрес и пароль сервера. Ваши файлы на сервере останутся на месте."
+
+msgid "Aleph sync (Dropbox, WebDAV)"
+msgstr "Aleph sync (Dropbox, WebDAV)"
+
+msgid "Disconnect WebDAV"
+msgstr "Отключить WebDAV"
+
+msgid "WebDAV"
+msgstr "WebDAV"
+
+msgid "Reading your WebDAV folder…"
+msgstr "Чтение вашей папки WebDAV…"
+
+msgid "Its books show here when it is done; next time they show at once."
+msgstr "Книги появятся здесь, когда чтение закончится; в следующий раз они появятся сразу."
+
+msgid "The WebDAV folder could not be read"
+msgstr "Не удалось прочитать папку WebDAV"
+
+msgid "No books in the WebDAV folder"
+msgstr "В папке WebDAV нет книг"
+
+msgid "EPUB, PDF, MOBI, FB2, CBZ and other books in the folder and its subfolders show here."
+msgstr "Здесь появляются книги EPUB, PDF, MOBI, FB2, CBZ и другие из папки и её подпапок."
+
+msgid "Read the folder again"
+msgstr "Прочитать папку заново"
+
+msgid "WebDAV library"
+msgstr "Библиотека WebDAV"
+
+msgid "WebDAV folder"
+msgstr "Папка WebDAV"
+
+msgid "Not set: the WebDAV source stays hidden"
+msgstr "Не задано: источник WebDAV скрыт"
+
+msgid "The books in a folder of your WebDAV server (Nextcloud, Koofr, a NAS…), and in its subfolders, as a source of the Library. A Calibre library's folder shows titles, authors and covers. A tap downloads a book to the download folder above and opens it. Only while Wi-Fi is on."
+msgstr "Книги из папки вашего сервера WebDAV (Nextcloud, Koofr, NAS…) и её подпапок как источник Библиотеки. Папка библиотеки Calibre показывает названия, авторов и обложки. Касание скачивает книгу в папку загрузок выше и открывает её. Только при включённом Wi-Fi."
+
+msgid "Change the server or folder"
+msgstr "Изменить сервер или папку"
+
+msgid "That folder is not on the WebDAV server."
+msgstr "Такой папки нет на сервере WebDAV."
+
+msgid "Folder with your books, such as /Books"
+msgstr "Папка с вашими книгами, например /Books"
+
+msgid "Your books show in the Library: tap the source at the top and choose WebDAV. A tap on a book downloads it to this e-reader and opens it."
+msgstr "Ваши книги появятся в Библиотеке: коснитесь источника вверху и выберите WebDAV. Касание книги скачивает её на эту читалку и открывает."
+
+msgid "WebDAV library set"
+msgstr "Библиотека WebDAV задана"
+
+msgid "Turn on Wi-Fi to see the books on your WebDAV server."
+msgstr "Включите Wi-Fi, чтобы увидеть книги на вашем сервере WebDAV."
+
+msgid "Choose a download folder first (Settings > Calibre-Web)."
+msgstr "Сначала выберите папку загрузок (Настройки > Calibre-Web)."
+
+msgid "The file that arrived is damaged; nothing was kept."
+msgstr "Полученный файл повреждён; ничего не сохранено."
+
+msgid "The book could not be downloaded.\n%1"
+msgstr "Не удалось скачать книгу.\n%1"
+
+msgid "Download this book (%1, %2) from your WebDAV server and open it?"
+msgstr "Скачать эту книгу (%1, %2) с вашего сервера WebDAV и открыть её?"
+
+msgid "Download this book from your WebDAV server and open it?"
+msgstr "Скачать эту книгу с вашего сервера WebDAV и открыть её?"
+
+msgid "Download and open"
+msgstr "Скачать и открыть"
+
+msgid "Downloaded: %1."
+msgstr "Скачано: %1."
+
+msgid "Not downloaded: %1."
+msgstr "Не скачано: %1."
+
+msgid "This WebDAV address starts with http://: your password and reading travel unencrypted. Use https:// in KOReader's Cloud storage if the server offers it."
+msgstr "Этот адрес WebDAV начинается с http://: пароль и данные о чтении передаются без шифрования. Используйте https:// в облачном хранилище KOReader, если сервер его поддерживает."
+
+msgid "This picture file is too large for an e-reader. Choose a smaller one."
+msgstr "Этот файл изображения слишком велик для читалки. Выберите поменьше."
+
+msgid "This picture is too large for this e-reader (%1 × %2). Choose one up to about %3 megapixels."
+msgstr "Это изображение слишком велико для этой читалки (%1 × %2). Выберите не больше примерно %3 мегапикселей."
+
+msgid "Unencrypted connection"
+msgstr "Соединение без шифрования"
+
+msgid "This address starts with http:// and is outside your home network: your user name, password and reading would travel unencrypted over the internet. Use https:// if the server offers it."
+msgstr "Этот адрес начинается с http:// и находится вне вашей домашней сети: имя пользователя, пароль и данные о чтении будут передаваться по интернету без шифрования. Используйте https://, если сервер его поддерживает."
+
+msgid "This address starts with http://: your user name, password and reading travel unencrypted, and anyone on the same Wi-Fi can read them. Use https:// if the server offers it."
+msgstr "Этот адрес начинается с http://: имя пользователя, пароль и данные о чтении передаются без шифрования, и любой в той же сети Wi-Fi может их прочитать. Используйте https://, если сервер его поддерживает."
+
+msgid "Send them anyway?"
+msgstr "Всё равно отправить?"
+
+msgid "Send anyway"
+msgstr "Всё равно отправить"
+
+msgid "%1 folder(s) of your WebDAV library could not be read: their books are missing from the list."
+msgstr "Не удалось прочитать папок в библиотеке WebDAV: %1. Их книг нет в списке."
+
+msgid "Your WebDAV library is larger than Aleph lists (%1 books, %2 folders): only part of it shows."
+msgstr "Ваша библиотека WebDAV больше, чем показывает Aleph (%1 книг, %2 папок): видна только часть."
+
+msgid "There is not enough room on this e-reader for this book."
+msgstr "На этой читалке недостаточно места для этой книги."
+
+msgid "The file is larger than the server said, or too large; nothing was kept."
+msgstr "Файл больше, чем сообщил сервер, или слишком велик; ничего не сохранено."
+
+msgid "The book could not be checked after it arrived (memory short?); nothing was kept. Try again."
+msgstr "Не удалось проверить книгу после загрузки (не хватает памяти?); ничего не сохранено. Попробуйте снова."
+
+msgid "Aleph could not read this picture's size, so it is not used. Try a PNG or JPEG."
+msgstr "Aleph не смог прочитать размер этого изображения, поэтому оно не используется. Попробуйте PNG или JPEG."
+
+msgid "Folders more than %1 levels down are not listed: their books are missing."
+msgstr "Папки глубже %1 уровней не показываются: их книг нет в списке."
+
+msgid "Year in books"
+msgstr "Год в книгах"
+
+msgctxt "Thousands separator"
+msgid ","
+msgstr " "
+
+msgid "book read"
+msgid_plural "books read"
+msgstr[0] "книга прочитана"
+msgstr[1] "книги прочитаны"
+msgstr[2] "книг прочитано"
+
+msgid "page read"
+msgid_plural "pages read"
+msgstr[0] "страница прочитана"
+msgstr[1] "страницы прочитаны"
+msgstr[2] "страниц прочитано"
+
+msgid "Pages counted for %1 of %2 books (the others' length is not known)."
+msgstr "Страницы посчитаны для %1 из %2 книг (объём остальных неизвестен)."
+
+msgid "Length"
+msgstr "Объём"
+
+msgid "Shortest book"
+msgstr "Самая короткая книга"
+
+msgid "Longest book"
+msgstr "Самая длинная книга"
+
+msgid "Average book length"
+msgstr "Средний объём книги"
+
+msgid "Ratings"
+msgstr "Оценки"
+
+msgid "Average rating"
+msgstr "Средняя оценка"
+
+msgid "from 1 rated book"
+msgid_plural "from %1 rated books"
+msgstr[0] "по %1 оценённой книге"
+msgstr[1] "по %1 оценённым книгам"
+msgstr[2] "по %1 оценённым книгам"
+
+msgid "Highest rated"
+msgstr "Лучшая оценка"
+
+msgid "in 1 book"
+msgid_plural "in %1 books"
+msgstr[0] "в %1 книге"
+msgstr[1] "в %1 книгах"
+msgstr[2] "в %1 книгах"
+
+msgid "None made this year"
+msgstr "В этом году нет"
+
+msgid "Most highlighted"
+msgstr "Больше всего выделений"
+
+msgid "Time"
+msgstr "Время"
+
+msgid "Time spent reading"
+msgstr "Время за чтением"
+
+msgid "On this e-reader"
+msgstr "На этой читалке"
+
+msgid "Busiest month"
+msgstr "Самый читающий месяц"
+
+msgid "First book of the year"
+msgstr "Первая книга года"
+
+msgid "Latest book"
+msgstr "Последняя книга"
+
+msgid "Most read author"
+msgstr "Самый читаемый автор"
+
+msgid "The books of %1"
+msgstr "Книги %1 года"
+
+msgid "%1 in books"
+msgstr "%1 в книгах"
+
+msgid "Your year in books"
+msgstr "Ваш год в книгах"
+
+msgid "Move widgets freely"
+msgstr "Свободно перемещать виджеты"
+
+msgid "One Move button when editing Home: arrows move a widget to any cell, and Page to any page, instead of Earlier and Later"
+msgstr "Одна кнопка «Переместить» при настройке главной: стрелки переносят виджет в любую ячейку, а «Страница» — на любую страницу, вместо «Раньше» и «Позже»"
+
+msgid "Hide from library and Home"
+msgstr "Скрыть из библиотеки и с главной"
+
+msgid "Show in library and Home"
+msgstr "Показывать в библиотеке и на главной"
+
+msgid "Hidden from the library and Home. Menu > Hidden books shows it again."
+msgstr "Скрыта из библиотеки и с главной. Меню > Скрытые книги покажет её снова."
+
+msgid "Shown in the library and Home again."
+msgstr "Снова показывается в библиотеке и на главной."
+
+msgid "Could not change this book."
+msgstr "Не удалось изменить эту книгу."
+
+msgid "Hidden books"
+msgstr "Скрытые книги"
+
+msgid "No hidden books."
+msgstr "Скрытых книг нет."

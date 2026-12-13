@@ -543,6 +543,21 @@ local function homeBody(page, w, compact)
     table.insert(rows, segRow(iw, _("Week starts on"), sub(_("Goals, Reading calendar and the year's heatmap")),
         { _("Monday"), _("Sunday") }, first_wd == 1 and 2 or 1,
         function(index) return { kind = "week-start", value = index == 2 and "sunday" or "monday" } end, compact))
+    -- 1.4.53: the width and height steppers (1.4.16) are the default again;
+    -- this offers each widget's own sizes (S, M, L…) instead (1.4.50 had it
+    -- the other way round).
+    table.insert(rows, MenuUI.row(iw, { label = _("Standard widget sizes"),
+        sub = sub(_("Each widget's own sizes (S, M, L…) when editing Home, instead of the width and height steppers")), h = compact and 56 or 64,
+        toggle = settings.standard_sizes == true, action = { kind = "standard-sizes" } }))
+    -- 1.4.79: the move bar (1.4.76, mdgalati's design) for those who want it.
+    -- 1.4.95: off, Earlier and Later move widgets as in BookOrbit.
+    table.insert(rows, MenuUI.row(iw, { label = _("Move widgets freely"),
+        sub = sub(_("One Move button when editing Home: arrows move a widget to any cell, and Page to any page, instead of Earlier and Later")), h = compact and 56 or 64,
+        toggle = settings.move_bar == true, action = { kind = "move-bar" } }))
+    -- 1.4.60: Book Marks' reviews in The Booksheet widget (on unless turned off).
+    table.insert(rows, MenuUI.row(iw, { label = _("Book Marks in The Booksheet"),
+        sub = sub(_("Reviews from bookmarks.reviews among The Booksheet widget's headlines")), h = compact and 56 or 64,
+        toggle = settings.booksheet_bookmarks_off ~= true, action = { kind = "book-marks-toggle" } }))
     -- 1.3.97: how often the clock is drawn again (each draw wakes KOReader).
     local clock_values = { 1, 5, 0 }
     table.insert(rows, segRow(iw, _("Clock updates"), sub(_("Fewer updates save battery")),
@@ -587,6 +602,8 @@ local function homeBody(page, w, compact)
         MenuUI.row(iw, { icon = "moon", label = _("Night profile"), sub = require("aleph_night").summary(),
             h = compact and 52 or 64, chevron = true, action = { kind = "view", view = "night" } }),
     })
+    -- 1.4.80: the colours Highlight of the day picks from (none chosen: all).
+    local hotd = Settings.hotdColours(settings, w, compact)
     local reset = MenuUI.group(w, {
         MenuUI.row(iw, { icon = "rotate-ccw", label = _("Reset Home"), sub = sub(_("Back to the starting layout and outline tiles")), action = { kind = "reset-home" } }),
     })
@@ -603,8 +620,67 @@ local function homeBody(page, w, compact)
         space(nil, px(compact and 10 or 16)),
         games,
         space(nil, px(compact and 10 or 16)),
+        hotd,
+        space(nil, px(compact and 10 or 16)),
         reset,
     }
+end
+
+-- 1.4.80: Settings > Home > Highlight of the day colours. KOReader's
+-- highlight colours (with the names given in Aleph's highlight menu), each a
+-- circle with its name under it; a tap chooses or leaves it. None chosen:
+-- every colour (the row says so, and a tap on it chooses none again).
+function Settings.highlightColours()
+    local list = {}
+    local ok_class, class = pcall(require, "apps/reader/modules/readerhighlight")
+    local entries = ok_class and type(class) == "table" and class.highlight_colors or nil
+    if type(entries) == "table" and #entries > 0 then
+        for _i, e in ipairs(entries) do list[#list + 1] = { id = e[2], name = e[1] } end
+    else
+        for _i, id in ipairs({ "red", "orange", "yellow", "green", "olive", "cyan", "blue", "purple", "gray" }) do
+            list[#list + 1] = { id = id, name = id:sub(1, 1):upper() .. id:sub(2) }
+        end
+    end
+    return list
+end
+
+function Settings.hotdSummary(settings)
+    local chosen = type(settings.hotd_colours) == "table" and settings.hotd_colours or {}
+    if #chosen == 0 then return _("Every colour") end
+    local names = {}
+    for _i, c in ipairs(Settings.highlightColours()) do
+        for _j, id in ipairs(chosen) do if id == c.id then names[#names + 1] = c.name end end
+    end
+    return table.concat(names, ", ")
+end
+
+function Settings.hotdColours(settings, w, compact)
+    local iw = MenuUI.rowsIn(w)
+    local chosen = {}
+    for _i, id in ipairs(type(settings.hotd_colours) == "table" and settings.hotd_colours or {}) do chosen[id] = true end
+    local colours = Settings.highlightColours()
+    local ok_hl, HL = pcall(require, "aleph_highlight")
+    local n = math.max(1, #colours)
+    local share = math.floor(iw / n)
+    local d = math.min(px(30), share - px(8))
+    local cells = {}
+    for _i, c in ipairs(colours) do
+        local on = chosen[c.id] == true
+        local ring = on and math.max(3, px(3)) or math.max(1, px(1.25))
+        local bg
+        if ok_hl then pcall(function() bg = HL.colorOf(HL.palette.hex(c.id)) end) end
+        local dot = BoardUI.circle(d, { bg = bg, border = ring, border_col = INK.black }, BoardUI.space(1, 1))
+        local name = BoardUI.text(c.name, { s = 10, b = on, w = share - px(2), align = "center", lines = 1, data = true })
+        cells[#cells + 1] = BoardUI.hit(BoardUI.vstack({ w = share, align = "center" }, { dot, BoardUI.space(nil, px(3)), name }),
+            { kind = "hotd-colour", id = c.id })
+    end
+    local row = MenuUI.row(iw, { icon = "quote", label = _("Highlight of the day colours"),
+        sub = Settings.hotdSummary(settings), h = compact and 52 or 64, action = { kind = "hotd-colour-all" } })
+    local hint = not compact and BoardUI.text(_("Tap the colours to show; none chosen shows every colour."), { s = 12, col = INK.g4, w = iw }) or nil
+    local items = { row, BoardUI.space(nil, px(6)), BoardUI.hstack({ w = iw }, cells) }
+    if hint then items[#items + 1] = BoardUI.space(nil, px(4)); items[#items + 1] = hint end
+    items[#items + 1] = BoardUI.space(nil, px(12))
+    return MenuUI.card(w, items)
 end
 
 -- Settings > Home > Night profile (aleph_night.lua).
@@ -720,6 +796,10 @@ local function libraryBody(page, w)
         MenuUI.row(iw, { icon = "layers-2", label = _("Show series in the library"),
             sub = series_titles and _("A book of a series shows its number and the series name, like “3. Series name”") or _("Off: books show their title"),
             h = 64, toggle = series_titles, action = { kind = "series-titles" } }),
+        -- 1.4.19: series sorted without their article.
+        MenuUI.row(iw, { icon = "list", label = _("Sort series without articles"),
+            sub = settings.series_ignore_articles ~= false and _("“The Expanse” under E, “La Passe-miroir” under P") or _("Off: “The Expanse” under T"),
+            h = 64, toggle = settings.series_ignore_articles ~= false, action = { kind = "series-articles" } }),
     })))
     -- 1.3.951: the grid's covers alone, as BookOrbit's can be.
     local titles = settings.library_titles ~= false
@@ -772,6 +852,28 @@ local function libraryBody(page, w)
             and _("Browse and download from your BookOrbit in Aleph's menu, Go to → BookOrbit. Use an OPDS account made in BookOrbit under Settings → OPDS, not your usual login, and leave its sort order on Recently Added. Reading progress and highlights are not synced.")
             or _("Browse and download from your Calibre-Web (or Calibre's content server) in Aleph's menu, Go to → Calibre-Web, and with its widget. Only while Wi-Fi is on. The password is kept as typed in KOReader's settings."),
             { s = 13, col = INK.g4, w = w, lines = 5 }))
+    end)
+    -- 1.4.85: a WebDAV folder as a library (aleph_webdav_library.lua).
+    try(function()
+        local WL = require("aleph_webdav_library")
+        local where = WL.describe(settings)
+        table.insert(items, space(nil, px(16)))
+        table.insert(items, MenuUI.section(w, _("WebDAV library"), MenuUI.group(w, {
+            MenuUI.row(iw, { icon = "cloud", label = _("WebDAV folder"), h = 64,
+                sub = where or _("Not set: the WebDAV source stays hidden"), sub_data = where ~= nil, sublines = 2,
+                chevron = true, action = { kind = "webdav-library" } }),
+        })))
+        table.insert(items, space(nil, px(6)))
+        table.insert(items, text(_("The books in a folder of your WebDAV server (Nextcloud, Koofr, a NAS…), and in its subfolders, as a source of the Library. A Calibre library's folder shows titles, authors and covers. A tap downloads a book to the download folder above and opens it. Only while Wi-Fi is on."),
+            { s = 13, col = INK.g4, w = w, lines = 5 }))
+    end)
+    -- 1.4.6: BookOrbit sync (aleph_bo_settings.lua), with BookOrbit as the
+    -- library's server or once signed in.
+    try(function()
+        local signed = require("aleph_bo_prefs").signedIn()
+        if require("aleph_cweb").bookorbit() or signed then
+            for _i, item in ipairs(require("aleph_bo_settings").items(w, iw)) do table.insert(items, item) end
+        end
     end)
     -- Goodreads' library export (aleph_goodreads_import.lua).
     table.insert(items, space(nil, px(16)))
@@ -1403,6 +1505,28 @@ ACTIONS["jump-back"] = function(page, action, browser, settings)
     page:refresh()
 end
 
+-- 1.4.85: Settings > WebDAV library.
+ACTIONS["webdav-library"] = function(page, action, browser, settings)
+    local Connect = require("aleph_webdav_connect")
+    local WL = require("aleph_webdav_library")
+    local function refreshed() page:refresh(); try(function() browser:updateItems() end) end
+    if not WL.offered(settings) then return Connect.openLibrary(browser, refreshed) end
+    browser:choices(_("WebDAV library"), {
+        { _("Change the server or folder"), function() Connect.openLibrary(browser, refreshed) end },
+        { _("Read the folder again"), function()
+            WL.state().err = nil
+            if WL.refresh(browser) then try(function() require("aleph_toast").show(_("Reading your WebDAV folder…")) end)
+            else browser:message(WL.whyText(WL.state().err or "offline")) end
+        end },
+        { _("Remove"), function()
+            browser:persistSetting("webdav_library", nil)
+            WL.forget()
+            if browser.library_source == "webdav" then browser.library_source = "local" end
+            refreshed()
+        end },
+    })
+end
+
 ACTIONS["cweb-server"] = function(page, action, browser, settings)
     local CW = require("aleph_cweb")
     local function pick(server)
@@ -1446,6 +1570,13 @@ ACTIONS["cweb-verify"] = function(page, action, browser, settings)
         ok_label = _("Turn off"),
         on_ok = function() set(true) end,
     }
+end
+
+-- 1.4.6: BookOrbit sync's rows (aleph_bo_settings.lua).
+for _kind, kind in ipairs({ "bo-account", "bo-toggle", "bo-sync", "bo-signout" }) do
+    ACTIONS[kind] = function(page, action, browser, settings)
+        return require("aleph_bo_settings").ACTIONS[kind](page, action, browser, settings)
+    end
 end
 
 ACTIONS["cweb-folder"] = function(page, action, browser, settings)
@@ -1534,6 +1665,41 @@ end
 
 ACTIONS["week-start"] = function(page, action, browser, settings)
     browser:persistSetting("week_start", action.value)
+    browser:updateItems()
+    page:refresh()
+end
+
+ACTIONS["standard-sizes"] = function(page, action, browser, settings)
+    browser:persistSetting("standard_sizes", settings.standard_sizes ~= true or nil)
+    page:refresh()
+end
+
+-- 1.4.80: a colour chosen or left for Highlight of the day; the row: every colour.
+ACTIONS["hotd-colour"] = function(page, action, browser, settings)
+    local list, had = {}, false
+    for _i, id in ipairs(type(settings.hotd_colours) == "table" and settings.hotd_colours or {}) do
+        if id == action.id then had = true else list[#list + 1] = id end
+    end
+    if not had then list[#list + 1] = action.id end
+    browser:persistSetting("hotd_colours", #list > 0 and list or nil)
+    refreshHomeSoon(browser)
+    page:refresh()
+end
+
+ACTIONS["hotd-colour-all"] = function(page, action, browser, settings)
+    if settings.hotd_colours == nil then return end
+    browser:persistSetting("hotd_colours", nil)
+    refreshHomeSoon(browser)
+    page:refresh()
+end
+
+ACTIONS["move-bar"] = function(page, action, browser, settings)
+    browser:persistSetting("move_bar", settings.move_bar ~= true or nil)
+    page:refresh()
+end
+
+ACTIONS["book-marks-toggle"] = function(page, action, browser, settings)
+    browser:persistSetting("booksheet_bookmarks_off", settings.booksheet_bookmarks_off ~= true or nil)
     browser:updateItems()
     page:refresh()
 end
@@ -1734,6 +1900,13 @@ end
 
 ACTIONS["series-titles"] = function(page, action, browser, settings)
     browser:persistSetting("library_series_titles", settings.library_series_titles ~= true)
+    page:refresh()
+end
+
+ACTIONS["series-articles"] = function(page, action, browser, settings)
+    browser:persistSetting("series_ignore_articles", settings.series_ignore_articles == false)
+    -- The Series list and its letters are made again.
+    pcall(function() browser.local_library:touch() end)
     page:refresh()
 end
 

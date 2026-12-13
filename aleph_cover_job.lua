@@ -89,13 +89,61 @@ end
 
 -- The process has ended (or was stopped for taking too long, and collected
 -- so no dead process is left behind).
-local function ended()
+-- 1.4.38 (GitHub issue 17: rows of neighbouring books with only a title):
+-- one book that stops the process (it crashes on it, or takes too long)
+-- left every book of its batch without a cover, and the same batch came
+-- round again at the next start. Now the books of a batch that got neither
+-- a cover nor a "no cover" mark are made again one at a time
+-- (book.cover_alone; it.retry tells the screen to queue them again). A book
+-- that fails alone gets a look on its "no cover" mark (Local.NONE_TRIES,
+-- a day apart) and waits.
+local function ended(late, low)
     local job = current
     if not job then return end
     collect(job.items)
     current = nil
+    -- 1.4.90: books the process left for later (another KOReader process
+    -- running, memory short) are queued again, with no "no cover" mark.
+    local skipped = 0
     for _i, it in ipairs(job.items) do
-        if not it.done then it.book.cover_checked = true end
+        if not it.done and exists(it.target .. ".skip") then
+            os.remove(it.target .. ".skip")
+            it.skipped, it.retry = true, true
+            it.book.cover_checked = nil
+            skipped = skipped + 1
+        end
+    end
+    if skipped > 0 then
+        pcall(function() require("logger").info("Aleph: covers: " .. skipped .. " left for later (another KOReader process running, memory short)") end)
+    end
+    local undone = {}
+    for _i, it in ipairs(job.items) do
+        if not it.done and not it.skipped and not exists(it.target .. ".none") then undone[#undone + 1] = it end
+    end
+    if #undone > 0 then
+        pcall(function()
+            local names = {}
+            for _i, it in ipairs(undone) do names[#names + 1] = tostring(it.path) end
+            require("logger").warn("Aleph: covers: the process ended without " .. #undone .. " of " .. #job.items .. " cover(s)"
+                .. (late and " (took too long)" or low and " (memory short)" or "") .. ":", table.concat(names, "; "))
+        end)
+    end
+    for _i, it in ipairs(job.items) do
+        if not it.done and not it.skipped then
+            local again = #job.items > 1 and not exists(it.target .. ".none") and not low
+            if again then
+                it.book.cover_alone, it.retry = true, true
+            else
+                it.book.cover_checked = true
+                if #job.items == 1 and not exists(it.target .. ".none") and not low then
+                    pcall(function()
+                        local Local = require("aleph_local")
+                        Local.markNoCover(it.target)
+                        require("logger").warn("Aleph: covers: this book stopped the covers process; looked at again in a day:", tostring(it.path))
+                    end)
+                end
+            end
+        end
     end
     tell("done", job.items)
 end
@@ -120,7 +168,22 @@ function Job.start(items, listen)
     local work = {}
     for i, it in ipairs(items) do work[i] = { path = it.path, target = it.target, th = it.th } end
     local pid, why = Jobs.start(function()
-        for _i, w in ipairs(work) do pcall(Local.extractCover, w.path, w.target, w.th) end
+        -- 1.4.89: stopped between books when another KOReader copy is running
+        -- and memory is getting short (the rest are tried later).
+        -- 1.4.90: each book left so is marked
+        -- skipped (<target>.skip), so the end below queues it again instead
+        -- of taking it for a book that stopped the process.
+        local Mem2 = require("aleph_mem")
+        local stop = false
+        for _i, w in ipairs(work) do
+            if not stop and Mem2.siblingForks and Mem2.siblingForks() > 0 and Mem2.low(Mem2.need(140 * 1024, 190 * 1024)) then stop = true end
+            if stop then
+                local f = io.open(w.target .. ".skip", "w")
+                if f then f:write("1"); f:close() end
+            else
+                pcall(Local.extractCover, w.path, w.target, w.th)
+            end
+        end
     end, { name = "covers (" .. #work .. ")", heavy = true })
     -- Another heavy job (Calibre-Web's catalogue) is running: wait for it.
     if not pid and why == "busy" then return false, "failed" end
@@ -133,6 +196,18 @@ function Job.start(items, listen)
     if listen then listener = listen end
     stop_watching = Jobs.watch(pid, { every = POLL, timeout = current.wait, on_tick = looked, on_done = ended })
     return true
+end
+
+-- 1.4.104 (crash.log 13 Dec 15:56: Discover's covers waited up to a
+-- minute): seconds before a batch that could not start is tried again.
+-- Put off only because Home was just built, it goes right after that quiet
+-- moment (a few seconds), not half a minute later, when another swipe had
+-- often started a new one; anything else (memory short, other work) still
+-- waits half a minute.
+function Job.retryIn()
+    local left = Jobs.quiet() and Jobs.quietLeft and Jobs.quietLeft() or 0
+    if left > 0 then return left + 1 end
+    return 30
 end
 
 -- For tests.

@@ -323,8 +323,11 @@ end
 
 local wanted = require("aleph_prefs").styleDialogs
 
--- Footnote pop-ups: the board's font family and body size instead of the
--- book's font and the popup size setting, for as long as one is built.
+-- Footnote pop-ups: the board's font family instead of the book's, for as
+-- long as one is built. Aleph modification, 2026-12-08 (1.4.36): the size is
+-- KOReader's own (Links → Footnote popup font size, relative to the book's
+-- size by default); Aleph's fixed body size made the pop-up tiny beside a
+-- large book font and could not be changed (a reader).
 local function installFootnotes()
     local ok, Footnote = pcall(require, "ui/widget/footnotewidget")
     if not ok or type(Footnote) ~= "table" or Footnote._aleph_hooked then return end
@@ -334,7 +337,6 @@ local function installFootnotes()
         if not Prefs.styleDialogs() then return original_init(self, ...) end
         BoardMetrics.refresh()
         return withSettings({
-            footnote_popup_absolute_font_size = BoardMetrics.fontSize(14),
             footnote_popup_use_book_font = false,
         }, original_init, self, ...)
     end

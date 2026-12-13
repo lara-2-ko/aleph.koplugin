@@ -282,8 +282,9 @@ function CW.parse(xml, base)
                     local n, i = name:match("^(.-)%s+#([%d%.]+)$")
                     e.series, e.series_index = n or name, tonumber(i)
                 end
-            elseif rel == "http://opds-spec.org/image/thumbnail" or rel == "x-stanza-cover-image-thumbnail" then e.thumb = url
-            elseif rel == "http://opds-spec.org/image" or rel == "x-stanza-cover-image" then e.cover = url
+            -- (1.4.81: also the older names, http://opds-spec.org/thumbnail and /cover)
+            elseif rel == "http://opds-spec.org/image/thumbnail" or rel == "x-stanza-cover-image-thumbnail" or rel == "http://opds-spec.org/thumbnail" then e.thumb = url
+            elseif rel == "http://opds-spec.org/image" or rel == "x-stanza-cover-image" or rel == "http://opds-spec.org/cover" then e.cover = url
             elseif ltype:find("atom", 1, true) and url and not e.nav then e.nav = url
             end
         end
@@ -360,6 +361,92 @@ local function b64(s)
 end
 CW.b64 = b64
 
+-- 1.4.81: Calibre's content server signs in with "Digest" unless told
+-- otherwise (a Basic login gets 400, "Unsupported authentication method").
+-- The server's challenge is answered here (RFC 7616, MD5, qop=auth). A
+-- server known to want Digest (a small mark in the cache) is not sent the
+-- Basic login first, so the password never goes out in plain form to it.
+local function md5hex(s) return require("ffi/sha2").md5(s) end
+
+-- The parts of a WWW-Authenticate challenge: scheme ("digest"/"basic") and
+-- its parameters, names in lower case.
+function CW.challenge(text)
+    text = tostring(text or "")
+    local scheme, rest = text:match("^%s*(%a+)%s*(.*)$")
+    if not scheme then return nil end
+    local p = { scheme = scheme:lower() }
+    for k, v in rest:gmatch('([%w%-]+)%s*=%s*"([^"]*)"') do p[k:lower()] = v end
+    for k, v in rest:gmatch('([%w%-]+)%s*=%s*([^",%s]+)') do
+        if p[k:lower()] == nil then p[k:lower()] = v end
+    end
+    return p
+end
+
+-- The Authorization line answering a Digest challenge `ch`, for `method`
+-- and `uri` (the path and query as asked). nc counts the uses of a nonce.
+function CW.digestLine(ch, user, pass, method, uri, nc, cnonce)
+    local function q(s) return (tostring(s or ""):gsub('[\\"]', "\\%0")) end
+    local alg = tostring(ch.algorithm or "MD5"):upper()
+    local qop
+    for word in tostring(ch.qop or ""):gmatch("[^,%s]+") do
+        if word:lower() == "auth" then qop = "auth" end
+    end
+    local ncs = string.format("%08x", nc or 1)
+    local ha1 = md5hex(user .. ":" .. (ch.realm or "") .. ":" .. (pass or ""))
+    if alg == "MD5-SESS" then ha1 = md5hex(ha1 .. ":" .. (ch.nonce or "") .. ":" .. cnonce) end
+    local ha2 = md5hex(method .. ":" .. uri)
+    local resp = qop and md5hex(table.concat({ ha1, ch.nonce or "", ncs, cnonce, qop, ha2 }, ":"))
+        or md5hex(ha1 .. ":" .. (ch.nonce or "") .. ":" .. ha2)
+    local out = { 'Digest username="' .. q(user) .. '"', 'realm="' .. q(ch.realm) .. '"',
+        'nonce="' .. q(ch.nonce) .. '"', 'uri="' .. q(uri) .. '"', 'response="' .. resp .. '"' }
+    if ch.algorithm then out[#out + 1] = "algorithm=" .. ch.algorithm end
+    if ch.opaque then out[#out + 1] = 'opaque="' .. q(ch.opaque) .. '"' end
+    if qop then out[#out + 1] = "qop=auth, nc=" .. ncs .. ', cnonce="' .. cnonce .. '"' end
+    return table.concat(out, ", ")
+end
+
+-- The path and query of an address, as a Digest login names it.
+function CW.uriOf(url)
+    local rest = tostring(url or ""):match("^%a+://[^/?#]+([^#]*)") or ""
+    if rest == "" then return "/" end
+    if rest:sub(1, 1) ~= "/" then rest = "/" .. rest end
+    return rest
+end
+
+local digest = {} -- host -> { ch = challenge, nc = uses }
+local function digestMark(host)
+    local h = 5381
+    for i = 1, #host do h = (h * 33 + host:byte(i)) % 4294967296 end
+    local ok, dir = pcall(function() return require("datastorage"):getDataDir() end)
+    if not ok or type(dir) ~= "string" then return nil end
+    return dir .. "/cache/aleph/cweb/digest-" .. string.format("%08x", h)
+end
+local function wantsDigest(host)
+    if host == nil then return false end
+    if digest[host] ~= nil then return true end
+    local path = digestMark(host)
+    return path ~= nil and lfs.attributes(path, "mode") == "file"
+end
+local function markDigest(host, on)
+    local path = digestMark(host)
+    if not path then if not on then digest[host] = nil end; return end
+    if on then
+        pcall(function() require("util").makePath(path:match("^(.*)/")) end)
+        local f = io.open(path, "w")
+        if f then f:write("digest\n"); f:close() end
+    else
+        os.remove(path)
+        digest[host] = nil
+    end
+end
+local function cnonce()
+    local f = io.open("/dev/urandom", "rb")
+    local raw = f and f:read(8)
+    if f then f:close() end
+    if raw and #raw == 8 then return (raw:gsub(".", function(c) return string.format("%02x", c:byte()) end)) end
+    return md5hex(tostring(os.time()) .. tostring(os.clock()) .. tostring({})):sub(1, 16)
+end
+
 local function headers()
     local c = CW.config()
     local h = { ["User-Agent"] = "Aleph-KOReader (OPDS)", ["Accept"] = "application/atom+xml, application/xml, */*" }
@@ -407,12 +494,25 @@ local function request(url, open_sink, hdrs, block, total)
     end
     local code, err
     local was_secure = false
-    for _hop = 1, 6 do
+    local hops, logins = 0, 0
+    local probing = false -- asked once without the Basic login, for the challenge
+    local basic = hdrs["Authorization"]
+    local c = CW.config()
+    while hops < 6 and logins < 4 do
         local this_hdrs = hdrs
         local secure = url:match("^https:") ~= nil
-        if hdrs["Authorization"] and (not CW.mayLogin(url, root) or (was_secure and not secure)) then
+        local host = serverOf(url)
+        local may = basic ~= nil and CW.mayLogin(url, root) and not (was_secure and not secure)
+        -- 1.4.81: Digest where the server wants it; no Basic login sent to it.
+        local how = may and (wantsDigest(host) and "digest" or (probing and "none" or "basic")) or "none"
+        if how ~= "basic" then
             this_hdrs = {}
             for k, v in pairs(hdrs) do if k ~= "Authorization" then this_hdrs[k] = v end end
+            local d = how == "digest" and digest[host]
+            if d then
+                d.nc = d.nc + 1
+                this_hdrs["Authorization"] = CW.digestLine(d.ch, c.user, tostring(c.pass or ""), "GET", CW.uriOf(url), d.nc, cnonce())
+            end
         end
         was_secure = was_secure or secure
         local ok, status, answer_headers = pcall(function()
@@ -425,9 +525,31 @@ local function request(url, open_sink, hdrs, block, total)
         end)
         if not ok then code, err = nil, tostring(status); break end
         code = status
-        local location = type(answer_headers) == "table" and (answer_headers.location or answer_headers.Location)
+        local ah = type(answer_headers) == "table" and answer_headers or {}
+        local location = ah.location or ah.Location
+        local ch = CW.challenge(ah["www-authenticate"] or ah["WWW-Authenticate"])
         if (code == 301 or code == 302 or code == 303 or code == 307 or code == 308) and location then
+            hops = hops + 1
             url = CW.resolve(url, location)
+        elseif may and code == 401 and ch and ch.scheme == "digest" and ch.nonce
+            and (how ~= "digest" or not digest[host] or tostring(ch.stale):lower() == "true") then
+            -- The challenge: answered on the next try (a stale nonce: again).
+            logins = logins + 1
+            if not wantsDigest(host) or not digest[host] then
+                pcall(function() require("logger").info("Aleph: Calibre-Web: the server asks for a Digest login") end)
+            end
+            digest[host] = { ch = ch, nc = 0 }
+            markDigest(host, true)
+        elseif may and code == 401 and ch and ch.scheme == "basic" and how ~= "basic" then
+            -- Marked Digest, but the server now asks for Basic.
+            logins = logins + 1
+            markDigest(host, false)
+            probing = false
+        elseif may and code == 400 and how == "basic" and not probing then
+            -- Calibre's answer to a Basic login it does not take: ask
+            -- again without one, to hear which login it wants.
+            logins = logins + 1
+            probing = true
         else
             break
         end
@@ -469,9 +591,19 @@ local function hash(s)
     return string.format("%08x%04x", h, #s % 65536)
 end
 
+-- 1.4.81: Calibre's content server gives a 60x80 thumbnail at
+-- /get/thumb/<id>[/<library>], blurry in the Library; /get/thumb_300x400/
+-- is the same picture at a size that looks sharp. Other servers' links are
+-- left as they are.
+function CW.thumbURL(url)
+    if type(url) ~= "string" then return nil end
+    return (url:gsub("(/get/thumb)(/%d+)", "%1_300x400%2", 1))
+end
+local function thumbOf(e) return e and CW.thumbURL(e.thumb) end
+
 -- The cached cover of a book, if it is there.
 function CW.coverFile(e)
-    local url = e and e.thumb
+    local url = thumbOf(e)
     if not url then return nil end
     local path = cacheDir() .. "/" .. hash(url) .. ".img"
     if lfs.attributes(path, "mode") == "file" then return path end
@@ -578,15 +710,16 @@ local covers_tried = {} -- url -> times asked for without arriving
 -- were given up with the rest, until KOReader was started again).
 CW.COVER_TRIES, CW.COVER_BUDGET = 2, 80
 local function givenUp(url) return (covers_tried[url] or 0) >= CW.COVER_TRIES end
-function CW.coverTried(e) return e and e.thumb and givenUp(e.thumb) or false end
+function CW.coverTried(e) local t = thumbOf(e); return t and givenUp(t) or false end
 function CW.coversBusy() return covers_busy end
 function CW.covers(entries, cb)
     if covers_busy or not CW.online() then return false end
     local want, seen = {}, {}
     for _i, e in ipairs(entries or {}) do
-        if e.thumb and not givenUp(e.thumb) and not seen[e.thumb] and not CW.coverFile(e) then
-            seen[e.thumb] = true
-            want[#want + 1] = { url = e.thumb, path = cacheDir() .. "/" .. hash(e.thumb) .. ".img" }
+        local t = thumbOf(e)
+        if t and not givenUp(t) and not seen[t] and not CW.coverFile(e) then
+            seen[t] = true
+            want[#want + 1] = { url = t, path = cacheDir() .. "/" .. hash(t) .. ".img" }
             if #want >= 24 then break end
         end
     end
@@ -1057,6 +1190,24 @@ local function readDeviceFiles(files)
     return uuid
 end
 CW.readDeviceFiles = readDeviceFiles
+
+-- 1.4.89: the device index points at `lb` in place of its earlier entry
+-- (the same file), as a book's entry is made again when it closes.
+function CW.indexReplace(lb)
+    local idx = index_cache
+    if not (idx and lb and lb.path) then return end
+    local function swap(t)
+        for k, v in pairs(t) do
+            if type(v) == "table" then
+                if v.path == lb.path and v ~= lb then t[k] = lb
+                elseif v.path == nil then swap(v) end
+            end
+        end
+    end
+    for _k, part in pairs(idx) do
+        if type(part) == "table" then swap(part) end
+    end
+end
 
 function CW.localIndex(books, on_ready)
     local key = tostring(books) .. "|" .. #(books or {})

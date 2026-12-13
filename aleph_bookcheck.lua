@@ -180,7 +180,7 @@ local function names(authors)
     elseif type(authors) == "string" then add(authors) end
     return out
 end
--- 1.3.969: ONE shared name is no longer enough (Codex, 1.3.968 review, R1:
+-- 1.3.969: ONE shared name is no longer enough (1.3.968, R1:
 -- "Home" by Alice Writer + Pat Translator and "Home" by Bob Novelist + Pat
 -- Translator shared the translator and counted as one book, which could let
 -- an update replace the wrong file). Every name of the shorter list must be a
@@ -202,7 +202,7 @@ function Check.sameAuthor(authors, eauthor)
     return true
 end
 
--- 1.3.970: the same PEOPLE, for overwriting a file (Codex, 1.3.969 review): each
+-- 1.3.970: the same PEOPLE, for overwriting a file (1.3.969): each
 -- list is covered by the other. sameAuthor (above) finds candidates: a
 -- catalogue entry naming only "Pat Translator" is inside "Pat Translator,
 -- Alice Writer", which tells nothing about whether Pat wrote the book or
@@ -313,9 +313,6 @@ function Check.entriesFor(path, max_dir)
         end
     end
     return entries, why
-end
-function Check.forgetEntries(path)
-    if path then cached[path] = nil else cached, cached_order = {}, {} end
 end
 
 -- ------------------------------------------------- every file inside (1.3.940)

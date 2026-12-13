@@ -181,7 +181,10 @@ end
 -- its mentions on this device (aleph_xr_more.lua): mentions per chapter as
 -- bars, first seen / most mentions / latest, and the names often near it.
 -- Kept for the sheet while the page read does not change.
-local function entryDetails(sheet, w)
+-- 1.4.70: `level` drops parts when the page would not fit (see entryBody):
+-- 0 all; 1 no chapter cells; 2 no bars either; 3 no "Often with".
+local function entryDetails(sheet, w, level)
+    level = level or 0
     local ui = sheet.ui
     local More = require("aleph_xr_more")
     local key = tostring(sheet.entry) .. "|" .. tostring(XR.readSoFar(ui))
@@ -191,7 +194,7 @@ local function entryDetails(sheet, w)
     end
     local st, often = sheet._details.stats, sheet._details.often
     local items = {}
-    if st.first then
+    if st.first and level < 2 then
         -- The bars: one a chapter up to the one being read (grouped when
         -- there are many).
         local upto = st.upto
@@ -216,21 +219,23 @@ local function entryDetails(sheet, w)
         end
         items[#items + 1] = MenuUI.label(w, _("Where it comes up"))
         items[#items + 1] = hstack({ w = w, h = bh, gap = gap, valign = "bottom" }, bars)
-        local third = floor((w - 2 * px(10)) / 3)
-        local function cell(label, value)
-            return BoardUI.vstack({ w = third }, {
-                text(label, { s = 12, col = INK.g4, w = third, lines = 1 }),
-                text(value or "–", { s = 14, b = true, w = third, lines = 2, data = true }),
+        if level < 1 then
+            local third = floor((w - 2 * px(10)) / 3)
+            local function cell(label, value)
+                return BoardUI.vstack({ w = third }, {
+                    text(label, { s = 12, col = INK.g4, w = third, lines = 1 }),
+                    text(value or "–", { s = 14, b = true, w = third, lines = 2, data = true }),
+                })
+            end
+            local function title(c) return c and st.chapters[c] and st.chapters[c].title or nil end
+            items[#items + 1] = hstack({ w = w, gap = px(10), valign = "top" }, {
+                cell(_("First seen"), title(st.first)),
+                cell(_("Most mentions"), st.busiest and (title(st.busiest) .. " (" .. st.busiest_n .. ")") or nil),
+                cell(_("Latest"), title(st.latest)),
             })
         end
-        local function title(c) return c and st.chapters[c] and st.chapters[c].title or nil end
-        items[#items + 1] = hstack({ w = w, gap = px(10), valign = "top" }, {
-            cell(_("First seen"), title(st.first)),
-            cell(_("Most mentions"), st.busiest and (title(st.busiest) .. " (" .. st.busiest_n .. ")") or nil),
-            cell(_("Latest"), title(st.latest)),
-        })
     end
-    if #often > 0 then
+    if #often > 0 and level < 3 then
         local chips = {}
         for _i, o in ipairs(often) do chips[#chips + 1] = SheetUI.chip(o.name, w, { kind = "entry", index = o.index }) end
         items[#items + 1] = MenuUI.label(w, _("Often with"))
@@ -239,6 +244,29 @@ local function entryDetails(sheet, w)
     return items
 end
 
+-- The space ListView.sheet puts between the parts of a sheet.
+Page.GAP = 14
+-- How much of the description shows at each step down (see entryBody).
+Page.ABOUT_LINES = { 10, 7, 5, 4, 3, 2 }
+-- The most mentions to a page of the sheet.
+Page.MAX_MENTIONS = 5
+
+local function sumHeights(items)
+    local h, n = 0, 0
+    for _i, it in ipairs(items) do
+        if it then h = h + it:getSize().h; n = n + 1 end
+    end
+    return h + math.max(0, n - 1) * px(Page.GAP)
+end
+Page._sumHeights = sumHeights
+
+-- 1.4.70: a name's page never runs past the sheet. Its parts are measured,
+-- then the mentions get the room left: as many as fit (at most five) with
+-- room for each to take two lines of words. When not even one fits, the
+-- page gives up detail step by step until one does: a shorter description,
+-- then no chapter cells, no bars, no "Often with", no "Also"; with none of
+-- them and still no room, the mentions are left out (the sheet still fits).
+-- (A reader's photo, 9 Dec: Cyrus Talbot's page all but ran off the bottom.)
 local function entryBody(sheet, w, max_body)
     local ui = sheet.ui
     local iw = MenuUI.rowsIn(w)
@@ -248,44 +276,96 @@ local function entryBody(sheet, w, max_body)
     local seen, total = XR.count(ui, sheet.entry)
     local kind = kindLabel(entry)
     local counted = XR.spoilers() and T(_("%1 mentions"), total) or T(_("%1 mentions so far"), seen)
-    local items = { SheetUI.titleRow(w, entry.name, kind and (kind .. " · " .. counted) or counted) }
-    if entry.about and entry.about ~= "" then
-        items[#items + 1] = text(entry.about, { s = 15, w = w, lines = 10, data = true })
+    local room = max_body or px(600)
+    local gap = px(Page.GAP)
+    local mark = BoardUI.hitMark()
+    -- A mention row as tall as one can be (two lines of words), for the count.
+    local function rowFor(nth, with_action)
+        local m = XR.mention(ui, sheet.entry, nth)
+        if not m then return nil end
+        local where = m.page and T(_("Page %1"), m.page) or _("Mention")
+        if m.chapter and m.chapter ~= "" then where = where .. " · " .. m.chapter end
+        local before, name, after = XR.snippet(ui, m.hit)
+        local words = before and ("…" .. before .. name .. after .. "…"):gsub("%s+", " ") or nil
+        return MenuUI.row(iw, { label = where, data = true, s = 14, sub = words, sub_data = true, sublines = 2,
+            chevron = true, action = with_action and { kind = "goto", nth = nth } or nil })
     end
-    if #(entry.aliases or {}) > 0 then
-        items[#items + 1] = text(T(_("Also: %1"), table.concat(entry.aliases, ", ")), { s = 13, col = INK.g4, w = w, lines = 2, data = true })
+    local tallest = MenuUI.row(iw, { label = "Page 0000 · " .. string.rep("W", 60), data = true, s = 14,
+        sub = string.rep("w ", 120), sub_data = true, sublines = 2, chevron = true })
+    local row_h = tallest:getSize().h
+    local divider_h = MenuUI.divider(iw, 0):getSize().h
+    local group1_h = MenuUI.group(w, { tallest }):getSize().h
+    local function groupH(n) return group1_h + (n - 1) * (row_h + divider_h) end
+    -- The pager (one line) when there is more than one page of them.
+    local pager_h = MenuUI.iconButton("chevron-left", nil, { size = 20 }):getSize().h
+    BoardUI.hitTrim(mark)
+    local steps = #Page.ABOUT_LINES + 4
+    -- The parts at one level of detail, and how many mentions fit with them.
+    local function buildAt(level)
+        BoardUI.hitTrim(mark)
+        local about_lines = Page.ABOUT_LINES[math.min(level + 1, #Page.ABOUT_LINES)]
+        local detail_level = math.max(0, level - (#Page.ABOUT_LINES - 1))
+        local parts = { SheetUI.titleRow(w, entry.name, kind and (kind .. " · " .. counted) or counted) }
+        if entry.about and entry.about ~= "" then
+            parts[#parts + 1] = text(entry.about, { s = 15, w = w, lines = about_lines, data = true })
+        end
+        if #(entry.aliases or {}) > 0 and detail_level < 4 then
+            parts[#parts + 1] = text(T(_("Also: %1"), table.concat(entry.aliases, ", ")), { s = 13, col = INK.g4, w = w, lines = 2, data = true })
+        end
+        local details = {}
+        if detail_level < 4 then try(function() details = entryDetails(sheet, w, detail_level) end) end
+        for _i, d in ipairs(details) do parts[#parts + 1] = d end
+        parts[#parts + 1] = SheetUI.pillRow(w, {
+            { label = _("All names"), icon = "list", kind = "outline", action = { kind = "list" } },
+            { label = _("Not a name"), icon = "eye-off", kind = "outline", action = { kind = "hide" } },
+        })
+        if seen == 0 then return parts, 0 end
+        local left = room - sumHeights(parts)
+        for n = Page.MAX_MENTIONS, 1, -1 do
+            if gap + groupH(n) + (seen > n and (gap + pager_h) or 0) <= left then return parts, n end
+        end
+        return parts, 0
     end
-    local details = {}
-    try(function() details = entryDetails(sheet, w) end)
-    for _i, d in ipairs(details) do items[#items + 1] = d end
-    local per = math.max(2, math.min(5, floor(((max_body or px(600)) - px(250) - (#details > 0 and px(170) or 0)) / px(76))))
-    sheet.mper = per
-    local pages = pagesOf(seen, per)
-    sheet.mpage = math.max(1, math.min(sheet.mpage or 1, pages))
-    sheet.mpages = pages
-    if seen > 0 then
+    -- At least two mentions when giving up some detail makes room for them
+    -- (a page of one mention is a poor page), else one, else none.
+    local want = math.min(2, seen)
+    local chosen
+    for _round = 1, 2 do
+        for level = 0, steps do
+            local _parts, n = buildAt(level)
+            if n >= want then chosen = level; break end
+        end
+        if chosen or want <= 1 then break end
+        want = 1
+    end
+    local fixed, per = buildAt(chosen or steps)
+    if per ~= sheet.mper and sheet.mper then
+        -- Fewer or more to a page: stay on the page with the same first mention.
+        local first = ((sheet.mpage or 1) - 1) * sheet.mper + 1
+        sheet.mpage = per > 0 and (math.floor((first - 1) / per) + 1) or 1
+    end
+    sheet.mper = math.max(1, per)
+    local items = {}
+    for i = 1, #fixed - 1 do items[#items + 1] = fixed[i] end
+    if per > 0 then
+        local pages = pagesOf(seen, per)
+        sheet.mpage = math.max(1, math.min(sheet.mpage or 1, pages))
+        sheet.mpages = pages
         local rows = {}
         for nth = (sheet.mpage - 1) * per + 1, math.min(sheet.mpage * per, seen) do
-            local m = XR.mention(ui, sheet.entry, nth)
-            if m then
-                local where = m.page and T(_("Page %1"), m.page) or _("Mention")
-                if m.chapter and m.chapter ~= "" then where = where .. " · " .. m.chapter end
-                local before, name, after = XR.snippet(ui, m.hit)
-                local words = before and ("…" .. before .. name .. after .. "…"):gsub("%s+", " ") or nil
-                rows[#rows + 1] = MenuUI.row(iw, { label = where, data = true, s = 14, sub = words, sub_data = true, sublines = 2,
-                    chevron = true, action = { kind = "goto", nth = nth } })
-            end
+            local r = rowFor(nth, true)
+            if r then rows[#rows + 1] = r end
         end
-        items[#items + 1] = MenuUI.group(w, rows)
+        if #rows > 0 then items[#items + 1] = MenuUI.group(w, rows) end
         local p = pager(w, sheet.mpage, pages, "mpage")
         if p then items[#items + 1] = p end
+    else
+        sheet.mpages = 1
     end
-    items[#items + 1] = SheetUI.pillRow(w, {
-        { label = _("All names"), icon = "list", kind = "outline", action = { kind = "list" } },
-        { label = _("Not a name"), icon = "eye-off", kind = "outline", action = { kind = "hide" } },
-    })
+    items[#items + 1] = fixed[#fixed]
     return items
 end
+Page._entryBody = entryBody
 
 local function previousLabel(prev)
     if prev.title and prev.title ~= "" then return prev.title end

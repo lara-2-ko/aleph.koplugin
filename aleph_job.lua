@@ -11,7 +11,7 @@ one that takes too long. They share this now.
     if not Job.available() then ... end          -- some devices have none
     local pid = Job.start(function() ... end)    -- the work, in the other process; nil if it did not start
     local cancel = Job.watch(pid, {
-        every = 1,            -- seconds between looks (1 unless given)
+        every = 1,            -- seconds between looks (1.4.103: 1 for the first seconds, then 2.5, unless given)
         timeout = 240,        -- stopped after this long, if given
         on_tick = function() end,                 -- at each look that finds it still running
         keep_free = KB,       -- stopped when the device's free memory stays below this (1.3.947)
@@ -85,10 +85,15 @@ end
 -- jobs running; its callers already try again later.
 local live = {}                  -- pid -> since
 local LIVE_STALE = 15 * 60
+-- 1.4.103: a job alive for over a minute is asked whether it is still
+-- running (one nobody watches would otherwise count for 15 minutes and,
+-- now that heavy work waits for any other job, hold it back).
 local function liveCount()
     local now, n = os.time(), 0
     for pid, since in pairs(live) do
-        if now - since > LIVE_STALE then live[pid] = nil else n = n + 1 end
+        if now - since > LIVE_STALE then live[pid] = nil
+        elseif now - since > 60 and Job.finished and Job.finished(pid) then -- (removes it)
+        else n = n + 1 end
     end
     return n
 end
@@ -181,28 +186,89 @@ end
 
 -- 1.3.83: how many background processes are alive (for the crash.log heartbeat).
 function Job.liveCount()
-    local n = 0
-    for _pid in pairs(live) do n = n + 1 end
-    return n
+    return liveCount() -- (1.4.103: the same count the start rules use)
 end
 
 function Job.exitNote(pid) return exits[pid] end
+-- 1.4.103: the names of Aleph's background jobs alive now, for the log.
+function Job.liveNames()
+    local t = {}
+    for pid in pairs(live) do t[#t + 1] = info[pid] and info[pid].name or tostring(pid) end
+    return table.concat(t, ", ")
+end
+
+-- 1.4.89: KOReader copies running that are not Aleph's (KOReader's Cover
+-- browser making covers, another plugin's work). `pids` is for tests.
+function Job.otherForks(pids)
+    if not pids then
+        local ok, Mem = pcall(require, "aleph_mem")
+        pids = ok and type(Mem) == "table" and Mem.forkPids and Mem.forkPids() or {}
+    end
+    local n = 0
+    for _i, pid in ipairs(pids) do if not live[pid] then n = n + 1 end end
+    return n
+end
+-- 1.4.91 (crash.log 12 Dec 14:32-15:01: Calibre-Web could not be read for
+-- half an hour, "another KOReader process is running (1)"): some plugin
+-- keeps a KOReader copy of its own running all the time, so counting copies
+-- held Aleph's work back for good. What is waited for now is the work that
+-- froze the Colorsoft: KOReader's Cover browser making covers, asked of it
+-- (BookInfoManager:isExtractingInBackground). `bim` is for tests.
+function Job.coverBrowserBusy(bim)
+    bim = bim or package.loaded["bookinfomanager"]
+    if type(bim) ~= "table" or type(bim.isExtractingInBackground) ~= "function" then return false end
+    local ok, busy = pcall(bim.isExtractingInBackground, bim)
+    return ok and busy == true
+end
+
+-- 1.4.89: a few quiet seconds after Home is built, when KOReader's Cover
+-- browser starts making covers for the file browser under it: optional and
+-- heavy work waits for them (and then for that process, Job.otherForks).
+local quiet_until = 0
+function Job.quietFor(seconds) quiet_until = math.max(quiet_until, os.time() + (seconds or 0)) end
+function Job.quiet() return os.time() < quiet_until end
+-- 1.4.104: seconds left of that quiet moment (0 when over).
+function Job.quietLeft() return math.max(0, quiet_until - os.time()) end
 
 function Job.start(fn, opts)
     local u = util()
     if not u then return nil end
     if Job.quitting then return nil, "quitting" end
+    -- 1.4.89 (crash.log 12 Dec 13:25): never a second KOReader copy beside
+    -- another one Aleph did not start, and not just after Home is built.
+    if opts and (opts.optional or opts.heavy) then
+        local busy = Job.coverBrowserBusy()
+        if busy or Job.quiet() then
+            pcall(function() require("logger").info("Aleph: background work waits:", opts.name or "?",
+                busy and "- KOReader's Cover browser is making covers" or "- Home just built") end)
+            return nil, opts.optional and "low memory" or "busy"
+        end
+    end
     if opts and opts.heavy then
         local busy, other = Job.heavyBusy()
+        -- 1.4.103: nor beside any other copy of Aleph's (a sync pull, a
+        -- download): the long freezes in the logs (195 s, 477 s) were two
+        -- copies at once with memory nearly gone. Heavy work is tried again later.
+        if not busy and liveCount() >= 1 then busy, other = true, Job.liveNames() end
         if busy then
             pcall(function() require("logger").info("Aleph: background work waits for another:", opts.name or "?", "after", other or "?") end)
             return nil, "busy"
         end
-        collectgarbage("collect")
+        -- (1.4.63: not with another child process alive: the collection
+        -- would make it copy all of Lua's memory; aleph_mem.lua)
+        local okM, Mem = pcall(require, "aleph_mem")
+        local kids = okM and Mem.childCount and Mem.childCount()
+        if not kids or kids == 0 then collectgarbage("collect") end
     end
     if opts and opts.optional then
         local Mem = require("aleph_mem")
-        if Mem.low() or Mem.low(Mem.need(150 * 1024, 200 * 1024)) or liveCount() >= 2 then
+        -- 1.4.93: opts.need_kb, for small work (a few covers fetched,
+        -- nothing collected): a free memory floor of its own.
+        local need = tonumber(opts.need_kb) or Mem.need(150 * 1024, 200 * 1024)
+        -- 1.4.103: beside another copy of Aleph's only with memory to spare
+        -- for both (was: up to two others, whatever the memory).
+        local others = liveCount()
+        if Mem.low() or Mem.low(need) or others >= 2 or (others >= 1 and Mem.low(need * 2)) then
             pcall(function() require("logger").info("Aleph: background work put off, memory low or others running:", Mem.describe(), opts.name or "", liveCount(), "running") end)
             return nil, "low memory"
         end
@@ -303,11 +369,19 @@ function Job.stop(pid)
     ended(pid, "stopped")
 end
 
+-- 1.4.103: a job is looked at each second for its first seconds (most end
+-- there), then every Job.SLOW_EVERY s: a sync pull of minutes woke KOReader
+-- 60 times a minute. A caller's own `every` is kept.
+Job.FAST_FOR = 4
+Job.SLOW_EVERY = 2.5
 function Job.watch(pid, o)
     o = o or {}
     local UIManager = require("ui/uimanager")
-    local every = o.every or 1
     local started = os.time()
+    local function every()
+        if o.every then return o.every end
+        return (os.time() - started < Job.FAST_FOR) and 1 or Job.SLOW_EVERY
+    end
     local cancelled = false
     local poll
     local low_looks = 0
@@ -334,7 +408,7 @@ function Job.watch(pid, o)
         end
         if not over then
             if o.on_tick then pcall(o.on_tick) end
-            if not cancelled then UIManager:scheduleIn(every, poll) end
+            if not cancelled then UIManager:scheduleIn(every(), poll) end
             return
         end
         cancelled = true
@@ -343,7 +417,7 @@ function Job.watch(pid, o)
             if not ok then require("aleph_try").report("background job's result", err) end
         end
     end
-    UIManager:scheduleIn(every, poll)
+    UIManager:scheduleIn(every(), poll)
     return function() cancelled = true end
 end
 

@@ -756,6 +756,7 @@ function Highlight.resetMenu()
     Prefs.set("hl_menu_buttons", nil)
     Prefs.set("hl_menu_colours_off", nil)
     Prefs.set("hl_menu_colour_names", nil)
+    Prefs.set("bm_colour_names", nil) -- 1.4.40: back to "on for black-and-white screens"
 end
 
 local function toolName(key) return (tostring(key):gsub("^[%d_]+", "")) end

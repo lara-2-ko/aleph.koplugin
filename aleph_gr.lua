@@ -371,8 +371,11 @@ function Core.work(Api, settings, ops)
                 -- start date) and Goodreads finishes it when the book moves to
                 -- Read. Adding a dated session on top made a second reading.
                 -- Only a book that was never being read gets one added.
-                if st.shelf ~= "currently-reading" and st.session_count == 0 then
-                    local d = backend:set_date_finished(id, op.date)
+                -- 1.4.62: on Goodreads' new page the day is put on that
+                -- reading (or the one Goodreads makes now), never a new one;
+                -- the old page's form adds one only to a book without.
+                if st.page or (st.shelf ~= "currently-reading" and st.session_count == 0) then
+                    local d = backend:set_date_finished(id, op.date, { replace_today = st.shelf == "currently-reading" })
                     if d and d.ok and d.date_read then update.date_read = d.date_read end
                 end
                 if (op.rating or 0) >= 1 then

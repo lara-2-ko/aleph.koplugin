@@ -194,6 +194,9 @@ local function askTakeOver(p, plan, shelf)
             title = _("Goodreads"),
             text = T(_("Goodreads has this book as \"%1\", so your progress is not sent.\n\nMark it Currently reading?"), tostring(label)),
             ok_label = _("Currently reading"), cancel_label = _("Keep as is"),
+            -- 1.4.78: only the two buttons close it; a stray tap on the page
+            -- no longer counts as Keep as is (it is asked once a run).
+            modal = true,
             on_ok = function()
                 if not (p.ui and p.ui.document and p.ui.document.file == file) then return end
                 p.state.auto_track_paused = false

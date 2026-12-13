@@ -13,7 +13,7 @@ failure and never raises on a bad connection.
 
     D.getAccessToken(refresh_token, key_colon_secret)  -> token | nil, why
     D.createFolder(path, token)                        -> true | false, why  (true if it exists)
-    D.listFolder(path, token)                          -> entries | nil, why (nil, "not_found" if none)
+    D.listFolder(path, token, stop, keep_file)         -> entries | nil, why (nil, "not_found" if none)
     D.uploadFile(folder, token, local_file)            -> http code, why
     D.downloadFile(remote_path, token, local_file)     -> http code, why
 ]]
@@ -108,17 +108,34 @@ local function rpc(endpoint, token, args)
     return code, ok and decoded or nil, text
 end
 
+local function formEncode(s)
+    return (tostring(s):gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+D.formEncode = formEncode
+
+-- 1.4.7: "APP_KEY:" with no secret is Aleph's own Dropbox app, connected
+-- with PKCE (aleph_dropbox_connect.lua): such a client sends its key as
+-- client_id and no Authorization header.
+function D.tokenRequest(refresh_token, key_colon_secret)
+    local key, secret = tostring(key_colon_secret):match("^([^:]*):(.*)$")
+    local body = "grant_type=refresh_token&refresh_token=" .. formEncode(refresh_token)
+    local headers = { ["Content-Type"] = "application/x-www-form-urlencoded" }
+    if key and key ~= "" and secret == "" then
+        body = body .. "&client_id=" .. formEncode(key)
+    else
+        headers["Authorization"] = "Basic " .. require("mime").b64(key_colon_secret)
+    end
+    headers["Content-Length"] = tostring(#body)
+    return body, headers
+end
+
 function D.getAccessToken(refresh_token, key_colon_secret)
     if type(refresh_token) ~= "string" or refresh_token == "" then return nil, "no refresh token" end
     if type(key_colon_secret) ~= "string" or key_colon_secret == "" then return nil, "no app key" end
-    local body = "grant_type=refresh_token&refresh_token=" .. refresh_token
+    local body, headers = D.tokenRequest(refresh_token, key_colon_secret)
     local code, text = request{
         url = "https://api.dropbox.com/oauth2/token",
-        headers = {
-            ["Authorization"] = "Basic " .. require("mime").b64(key_colon_secret),
-            ["Content-Type"] = "application/x-www-form-urlencoded",
-            ["Content-Length"] = tostring(#body),
-        },
+        headers = headers,
         source = ltn12.source.string(body),
     }
     if code ~= 200 then
@@ -134,6 +151,67 @@ function D.getAccessToken(refresh_token, key_colon_secret)
     return nil, "token request: bad answer"
 end
 
+-- 1.4.7: the code Dropbox shows after "Allow", exchanged for a refresh token
+-- with the PKCE verifier (Aleph's own Dropbox app, no secret). Returns the
+-- refresh token, or nil and why.
+function D.exchangeCode(auth_code, verifier, app_key)
+    local body = "grant_type=authorization_code&code=" .. formEncode(auth_code)
+        .. "&code_verifier=" .. formEncode(verifier) .. "&client_id=" .. formEncode(app_key)
+    local code, text = request{
+        url = "https://api.dropbox.com/oauth2/token",
+        headers = {
+            ["Content-Type"] = "application/x-www-form-urlencoded",
+            ["Content-Length"] = tostring(#body),
+        },
+        source = ltn12.source.string(body),
+    }
+    if code ~= 200 then
+        local reason = type(text) == "string" and (text:match('"error_description"%s*:%s*"([^"]+)"') or text:match('"error"%s*:%s*"([^"]+)"')) or nil
+        return nil, tostring(code or text) .. (reason and (" " .. reason) or "")
+    end
+    local ok, res = pcall(JSON.decode, text or "")
+    if ok and type(res) == "table" and type(res.refresh_token) == "string" and res.refresh_token ~= "" then
+        -- 1.4.9: and the access token, to ask whose account it is before
+        -- anything is saved.
+        return res.refresh_token, res.access_token
+    end
+    return nil, "bad answer"
+end
+
+-- 1.4.9: a call with no arguments (Dropbox wants the body "null").
+local function rpcNoArgs(endpoint, token)
+    local body = "null"
+    local code, text = request{
+        url = "https://api.dropboxapi.com/2/" .. endpoint,
+        headers = {
+            ["Authorization"] = "Bearer " .. token,
+            ["Content-Type"] = "application/json",
+            ["Content-Length"] = tostring(#body),
+        },
+        source = ltn12.source.string(body),
+    }
+    return code, text
+end
+
+-- 1.4.9: whose Dropbox this token opens: { name, email }, or nil and why.
+function D.currentAccount(token)
+    if type(token) ~= "string" or token == "" then return nil, "no token" end
+    local code, text = rpcNoArgs("users/get_current_account", token)
+    if code ~= 200 then return nil, tostring(code or text) end
+    local ok, res = pcall(JSON.decode, text or "")
+    if not (ok and type(res) == "table") then return nil, "bad answer" end
+    local name = type(res.name) == "table" and res.name.display_name or nil
+    return { name = type(name) == "string" and name or nil, email = type(res.email) == "string" and res.email or nil }
+end
+
+-- 1.4.9: withdraws the sign-in this token belongs to (its refresh token
+-- too), so it can no longer be used anywhere. True when Dropbox agreed.
+function D.revoke(token)
+    if type(token) ~= "string" or token == "" then return false end
+    local code = rpcNoArgs("auth/token/revoke", token)
+    return code == 200
+end
+
 -- Only "the folder is there already" (409 with path/conflict/folder) counts as
 -- success besides 200; any other 409 is a real error.
 function D.createFolder(path, token)
@@ -143,11 +221,73 @@ function D.createFolder(path, token)
     return false, "create folder: " .. tostring(code or res) .. " " .. tostring(text or "")
 end
 
+-- 1.4.103: the folder's list is kept on the card (keep_file) with Dropbox's
+-- cursor, and the next listing asks only for what changed since
+-- (list_folder/continue): with one file per book, a pull no longer fetches
+-- the whole list each time. The whole list is fetched again when nothing
+-- usable is kept, once a day (D.LIST_FULL_EVERY), and whenever the cursor is
+-- refused (expired, another account): what is returned is always the whole
+-- folder, as before.
+D.LIST_FULL_EVERY = 24 * 3600
+local function slim(e)
+    return { name = e.name, [".tag"] = e[".tag"], server_modified = e.server_modified, path_display = e.path_display }
+end
+local function keyOf(e)
+    local n = e.name or tostring(e.path_lower or e.path_display or ""):match("([^/]+)$")
+    return n and tostring(n):lower() or nil
+end
+local function readKept(file, path)
+    if not file then return nil end
+    local ok, t = pcall(function() return require("aleph_file").read(file) end)
+    if not (ok and type(t) == "table" and t.v == 1 and t.path == path and type(t.cursor) == "string"
+        and type(t.files) == "table" and tonumber(t.full_at)) then return nil end
+    local age = os.time() - t.full_at
+    if age < 0 or age >= D.LIST_FULL_EVERY then return nil end
+    return t
+end
+local function keep(file, t)
+    if not file then return end
+    pcall(function() require("aleph_file").write(file, t) end)
+end
+function D.forgetListing(file)
+    if file then os.remove(file) end
+end
+
 -- All entries of a folder (follows has_more). nil, "not_found" when it is not there.
 -- stop() (1.3.948): asked between pages; true ends the listing.
-function D.listFolder(path, token, stop)
-    local code, res, text = rpc("files/list_folder", token, { path = clean(path), recursive = false })
-    if code == 409 and type(text) == "string" and text:find("not_found", 1, true) then return nil, "not_found" end
+function D.listFolder(path, token, stop, keep_file)
+    path = clean(path)
+    local kept = readKept(keep_file, path)
+    if kept then
+        local cursor, ok_all, guard = kept.cursor, true, 0
+        repeat
+            if guard >= 500 then ok_all = false; break end
+            guard = guard + 1
+            if stop and stop() then return nil, "list folder: memory running out" end
+            local code, res = rpc("files/list_folder/continue", token, { cursor = cursor })
+            if code ~= 200 or type(res) ~= "table" or type(res.cursor) ~= "string" then ok_all = false; break end
+            for _i, e in ipairs(res.entries or {}) do
+                local k = keyOf(e)
+                if k then
+                    if e[".tag"] == "deleted" then kept.files[k] = nil else kept.files[k] = slim(e) end
+                end
+            end
+            cursor = res.cursor
+        until not res.has_more
+        if ok_all then
+            kept.cursor = cursor
+            keep(keep_file, kept)
+            local entries = {}
+            for _k, e in pairs(kept.files) do entries[#entries + 1] = e end
+            return entries
+        end
+        -- refused or cut short: the whole list, below
+    end
+    local code, res, text = rpc("files/list_folder", token, { path = path, recursive = false })
+    if code == 409 and type(text) == "string" and text:find("not_found", 1, true) then
+        D.forgetListing(keep_file)
+        return nil, "not_found"
+    end
     if code ~= 200 or type(res) ~= "table" then return nil, "list folder: " .. tostring(code or res) end
     local entries = res.entries or {}
     local guard = 0
@@ -159,6 +299,14 @@ function D.listFolder(path, token, stop)
         if code ~= 200 or type(res) ~= "table" then return nil, "list folder (more): " .. tostring(code) end
         for _i, e in ipairs(res.entries or {}) do entries[#entries + 1] = e end
     end
+    if keep_file and type(res.cursor) == "string" then
+        local files = {}
+        for _i, e in ipairs(entries) do
+            local k = keyOf(e)
+            if k then files[k] = slim(e) end
+        end
+        keep(keep_file, { v = 1, path = path, cursor = res.cursor, full_at = os.time(), files = files })
+    end
     return entries
 end
 
@@ -166,11 +314,12 @@ end
 -- 1.3.54: rev (the revision downloaded) uploads only over that revision
 -- (409 "conflict" when another device sent one since); rev false: only if
 -- there is no file yet. Without it: overwrite, as before.
+-- 1.4.87: sent as it is read, not first read whole into memory.
 function D.uploadFile(folder, token, local_file, rev)
     local fh = io.open(local_file, "rb")
     if not fh then return nil, "cannot read " .. tostring(local_file) end
-    local data = fh:read("*a")
-    fh:close()
+    local size = fh:seek("end")
+    fh:seek("set", 0)
     local name = local_file:match("([^/]+)$")
     local mode = "overwrite"
     if type(rev) == "string" and rev ~= "" then mode = { [".tag"] = "update", update = rev }
@@ -182,18 +331,32 @@ function D.uploadFile(folder, token, local_file, rev)
             ["Authorization"] = "Bearer " .. token,
             ["Dropbox-API-Arg"] = arg,
             ["Content-Type"] = "application/octet-stream",
-            ["Content-Length"] = tostring(#data),
+            ["Content-Length"] = tostring(size),
         },
-        source = ltn12.source.string(data),
+        source = ltn12.source.file(fh),
     }
+    pcall(function() fh:close() end)
     return code, (code ~= 200) and text or nil
 end
 
 -- Returns code, error text (Dropbox's answer when not 200), rev (the file's
 -- revision, from Dropbox-API-Result, when 200).
-function D.downloadFile(remote_path, token, local_file)
+-- max_bytes (1.4.87): the file is cut there and not kept (nil, "too big").
+function D.downloadFile(remote_path, token, local_file, max_bytes)
     local fh = io.open(local_file, "wb")
     if not fh then return nil, "cannot write " .. tostring(local_file) end
+    local sink = ltn12.sink.file(fh)
+    local over = false
+    if max_bytes then
+        local inner, seen = sink, 0
+        sink = function(chunk, err)
+            if chunk then
+                seen = seen + #chunk
+                if seen > max_bytes then over = true; return nil, "too big" end
+            end
+            return inner(chunk, err)
+        end
+    end
     local code, text, headers = request{
         url = "https://content.dropboxapi.com/2/files/download",
         headers = {
@@ -201,8 +364,9 @@ function D.downloadFile(remote_path, token, local_file)
             ["Dropbox-API-Arg"] = asciiJson{ path = remote_path },
             ["Content-Length"] = "0",
         },
-        sink = ltn12.sink.file(fh),
+        sink = sink,
     }
+    if over then pcall(function() fh:close() end); os.remove(local_file); return nil, "too big" end
     -- ltn12.sink.file closes the handle at the end of the body
     if code ~= 200 then
         -- 1.3.54: Dropbox's error answer was written into the file: kept as the text.

@@ -89,7 +89,9 @@ end
 -- Hours today, "yesterday", a weekday inside a week, then a short date.
 function BoardData.relativeDay(iso, now)
     if type(iso) ~= "string" then return nil end
-    local t = datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(iso)
+    -- 1.4.65: a date in another shape no longer stops the page (it threw).
+    local ok, t = pcall(function() return datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(iso) end)
+    if not ok then return nil end
     if not t then return BoardUtil.formatRelativeTime(iso, now) end
     now = now or os.time()
     local delta = now - t
@@ -210,6 +212,8 @@ function BoardData.yearAgo(lib, now)
     if not top then return nil end
     local book
     for _i, b in ipairs(lib and lib.books or {}) do
+        -- 1.4.101: a hidden book is not shown as A year ago.
+        if lib.isHidden and lib:isHidden(b) and (b.md5 == top.md5 or b.title == top.title) then return nil end
         if (top.md5 and b.md5 == top.md5) then book = b; break end
         if not book and top.title and b.title == top.title then book = b end
     end
@@ -722,6 +726,11 @@ local function boardBooks(host, body, now)
         end
         b = {}
         for k, v in pairs(book) do b[k] = v end
+        -- 1.4.103: a lean Calibre-Web book reads some fields from its entry
+        -- (aleph_cweb_library.lua RECORD): those are copied too.
+        local mt = getmetatable(book)
+        local more = type(mt) == "table" and rawget(mt, "__aleph_fields")
+        if more then for _i, k in ipairs(more) do if b[k] == nil then b[k] = book[k] end end end
         b.last_read = nil
         b.on_device = on_device
         b.cover_path, b.cover_state = path, state
@@ -992,7 +1001,7 @@ function BoardData.build(host, context, now)
     d.shelves["random"] = d.shelves["random"] or decorateAll(body.discover)
     d.shelves["in-progress"] = d.shelves["in-progress"] or decorateAll(body.continueReading)
     -- A server too old to send the list shows the shelf's empty hint.
-    d.shelves["finished"] = decorateAll(body.finishedThisYear)
+    d.shelves["finished"] = decorateAll(body.finishedThisYearShown or body.finishedThisYear)
 
     local counts = type(body.browseCounts) == "table" and body.browseCounts or {}
     d.counts = {

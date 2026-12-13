@@ -321,20 +321,64 @@ local function chipRow(page, w)
     return hstack({ w = w, gap = gap }, cells)
 end
 
+-- 1.4.40 (a reader on a black-and-white Kindle: which grey is which colour?):
+-- the colours' names under the circles. Shown by default on black-and-white
+-- screens, not on colour ones; Settings > Reader > Highlight menu > Colours >
+-- Colour names in Bookmarks sets it either way (aleph.bm_colour_names).
+function Bookmarks.colourNamesShown()
+    local v = Prefs.get().bm_colour_names
+    if v == nil then
+        local ok, colour = pcall(function() return Screen:isColorEnabled() end)
+        return not (ok and colour)
+    end
+    return v == true
+end
+
+-- A row of colour circles. cells: { { hex, on, action, name } }. Without
+-- names, the circles side by side in the middle (as before); with names,
+-- each colour gets an equal share of the width, the circle above its name,
+-- which is made smaller (down to 9) and then cut with "…" to fit its share.
+local function colourRow(w, cells, names)
+    local n = math.max(1, #cells)
+    local out = {}
+    if not names then
+        local cgap = px(8)
+        local d = math.min(px(36), floor((w - (n - 1) * cgap) / n))
+        for _i, c in ipairs(cells) do
+            local ring = c.on and math.max(3, px(3)) or math.max(1, px(1.25))
+            local dot = BoardUI.circle(d, { bg = HL().colorOf(c.hex), border = ring, border_col = INK.black }, BoardUI.space(1, 1))
+            out[#out + 1] = BoardUI.hit(dot, c.action)
+        end
+        return hstack({ w = w }, { flex(0), hstack({ gap = cgap, valign = "center" }, out), flex(0) })
+    end
+    local colw = floor(w / n)
+    local d = math.max(px(16), math.min(px(36), colw - px(10)))
+    local room = math.max(px(8), colw - px(4))
+    for i, c in ipairs(cells) do
+        local this_w = (i == n) and (w - (n - 1) * colw) or colw
+        local ring = c.on and math.max(3, px(3)) or math.max(1, px(1.25))
+        local dot = BoardUI.circle(d, { bg = HL().colorOf(c.hex), border = ring, border_col = INK.black }, BoardUI.space(1, 1))
+        local name = tostring(c.name or "")
+        local size = BoardUI.fitSize(name, { s = 11, b = c.on }, room, 9)
+        out[#out + 1] = BoardUI.hit(vstack({ w = this_w }, {
+            hstack({ w = this_w }, { flex(0), dot, flex(0) }),
+            space(nil, px(3)),
+            text(name, { s = size, b = c.on, col = c.on and INK.black or INK.g3, w = math.min(room, this_w), align = "center", data = true }),
+        }), c.action)
+    end
+    return hstack({ w = w, valign = "top" }, out)
+end
+Bookmarks._colourRow = colourRow -- (for tests)
+
 -- On the Bookmarks tab: the bookmarks' colours alone.
 local function bookmarkLookRows(page, w)
     local cells = {}
     local colors = require("aleph_bookmark_colors").COLORS
-    local cgap = px(8)
-    local d = math.min(px(36), floor((w - (#colors - 1) * cgap) / math.max(1, #colors)))
     for _i, c in ipairs(colors) do
-        local on = page.state.bm_color == c.id
-        local ring = on and math.max(3, px(3)) or math.max(1, px(1.25))
-        local dot = BoardUI.circle(d, { bg = HL().colorOf(c.hex), border = ring, border_col = INK.black }, BoardUI.space(1, 1))
-        cells[#cells + 1] = BoardUI.hit(dot, { kind = "bm-color", value = c.id })
+        cells[#cells + 1] = { hex = c.hex, on = page.state.bm_color == c.id, action = { kind = "bm-color", value = c.id }, name = c.label() }
     end
     local rows = {
-        hstack({ w = w }, { flex(0), hstack({ gap = cgap, valign = "center" }, cells), flex(0) }),
+        colourRow(w, cells, Bookmarks.colourNamesShown()),
     }
     if page.state.search then
         local label = text(T(_("Search: “%1”"), page.state.search), { s = 13, b = true, data = true })
@@ -385,15 +429,10 @@ local function lookRows(page, w)
     if more then
         style_cells[#style_cells + 1] = HL().moreTile(sw_, sh_, #styles - (last - first + 1), { kind = "drawer-more" }, true)
     end
-    local cgap = px(8)
-    local d = math.min(px(36), floor((w - (#colors - 1) * cgap) / math.max(1, #colors)))
     local color_cells = {}
     for _i, c in ipairs(colors) do
         local id = c[2]
-        local on = page.state.color == id
-        local ring = on and math.max(3, px(3)) or math.max(1, px(1.25))
-        local dot = BoardUI.circle(d, { bg = HL().colorOf(HL().palette.hex(id)), border = ring, border_col = INK.black }, BoardUI.space(1, 1))
-        color_cells[#color_cells + 1] = BoardUI.hit(dot, { kind = "color", value = id })
+        color_cells[#color_cells + 1] = { hex = HL().palette.hex(id), on = page.state.color == id, action = { kind = "color", value = id }, name = c[1] }
     end
     local search_row = false
     if page.state.search then
@@ -408,7 +447,7 @@ local function lookRows(page, w)
     return vstack({ w = w }, {
         hstack({ w = w }, { flex(0), hstack({ gap = sgap, valign = "center" }, style_cells), flex(0) }),
         space(nil, px(10)),
-        hstack({ w = w }, { flex(0), hstack({ gap = cgap, valign = "center" }, color_cells), flex(0) }),
+        colourRow(w, color_cells, Bookmarks.colourNamesShown()),
         search_row and space(nil, px(10)) or false,
         search_row,
     })

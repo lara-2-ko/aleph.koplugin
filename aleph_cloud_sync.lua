@@ -78,6 +78,8 @@ local logger = require("logger")
 local Cloud = {}
 
 local FOLDER = "Aleph"
+-- 1.4.87: a book's state file is read up to this.
+local SNAPSHOT_MAX = 16 * 1024 * 1024
 local TOMBSTONE_DAYS = 90
 local POSITION_EPSILON = 0.002   -- below this a position is the same one
 local OFFER_MARGIN = 0.003       -- an open book is offered a jump from this far (1.3.54: was 0.01, a few pages in a long book)
@@ -116,16 +118,46 @@ end
 
 -- The Dropbox entry chosen in the picker: { type = "dropbox", url = folder,
 -- password = refresh token, address = "APP_KEY:APP_SECRET", name }.
+-- 1.4.84: or a WebDAV server, as KOReader saves one: { type = "webdav",
+-- address = server URL, username, password, url = folder } (aleph_webdav.lua).
+function Cloud.isWebDav(s)
+    return type(s) == "table" and s.type == "webdav" and type(s.address) == "string"
+        and s.address:match("^[Hh][Tt][Tt][Pp][Ss]?://[^/]") ~= nil
+end
+-- 1.4.87: a plain http:// WebDAV server only once the reader
+-- agreed to send the password unencrypted (plain_ok).
+function Cloud.plainOk(s)
+    return not tostring(type(s) == "table" and s.address or ""):match("^[Hh][Tt][Tt][Pp]://") or (type(s) == "table" and s.plain_ok == true)
+end
 function Cloud.server()
     local s = gs():readSetting("aleph_cloud_server")
     if type(s) == "table" and s.type == "dropbox" and type(s.password) == "string" and s.password ~= "" then
         return s
     end
+    if Cloud.isWebDav(s) and Cloud.plainOk(s) then return s end
+    return nil
+end
+
+-- 1.4.84: the client for a server: Aleph's WebDAV one or its Dropbox one
+-- (both with the same calls).
+function Cloud.apiFor(server)
+    local name = Cloud.isWebDav(server) and "aleph_webdav" or "aleph_dropbox"
+    local ok, api = pcall(require, name)
+    if ok and type(api) == "table" then return api end
     return nil
 end
 
 function Cloud.enabled()
     return Cloud.server() ~= nil and gs():readSetting("aleph_cloud_enabled") ~= false
+end
+
+-- 1.4.6: while BookOrbit sync is on (aleph_bo_prefs.lua), BookOrbit carries
+-- the books (place, status, stars…): Dropbox leaves them alone, so the two
+-- never pull a book's place or a highlight back and forth. Reading goals and
+-- statistics still go through Dropbox.
+function Cloud.booksPaused()
+    local ok, on = pcall(function() return require("aleph_bo_prefs").syncOn() end)
+    return ok and on == true
 end
 
 function Cloud.setEnabled(on)
@@ -157,14 +189,33 @@ end
 function Cloud.pick(on_done, ui)
     local UIManager = require("ui/uimanager")
     local function chosen(server)
-        if type(server) == "table" and server.type == "dropbox" then
+        -- 1.4.87: a plain http:// WebDAV folder is asked about
+        -- first; nothing is saved (and no sync starts) unless the reader agrees.
+        if Cloud.isWebDav(server) and not Cloud.plainOk(server) then
+            require("aleph_confirm").show{
+                title = _("Unencrypted connection"),
+                text = _("This address starts with http://: your user name, password and reading travel unencrypted, and anyone on the same Wi-Fi can read them. Use https:// if the server offers it.") .. "\n\n" .. _("Send them anyway?"),
+                ok_label = _("Send anyway"),
+                on_ok = function()
+                    local agreed = copy(server)
+                    agreed.plain_ok = true
+                    chosen(agreed)
+                end,
+                on_cancel = function() if on_done then pcall(on_done, false) end end,
+            }
+            return
+        end
+        -- 1.4.84: a WebDAV server from KOReader's Cloud storage too.
+        if type(server) == "table" and (server.type == "dropbox" or Cloud.isWebDav(server)) then
             gs():saveSetting("aleph_cloud_server", copy(server))
+            gs():delSetting("aleph_cloud_access")
             gs():saveSetting("aleph_cloud_enabled", true)
             gs():saveSetting("aleph_cloud_folder_made", false)
-            try(function() require("aleph_toast").show(_("Aleph sync: Dropbox folder chosen.")) end)
+            try(function() require("aleph_toast").show(server.type == "dropbox" and _("Aleph sync: Dropbox folder chosen.")
+                or _("Aleph sync: WebDAV folder chosen.")) end)
             if on_done then pcall(on_done, true) end
         else
-            try(function() require("aleph_toast").show(_("Aleph sync works with Dropbox only. Choose a Dropbox folder.")) end)
+            try(function() require("aleph_toast").show(_("Aleph sync works with Dropbox or WebDAV. Choose a Dropbox or WebDAV folder.")) end)
             if on_done then pcall(on_done, false) end
         end
     end
@@ -183,12 +234,17 @@ function Cloud.pick(on_done, ui)
         UIManager:show(picker)
         return
     end
-    try(function() require("aleph_toast").show(_("This KOReader has no Cloud storage list to choose a Dropbox folder from.")) end)
+    try(function() require("aleph_toast").show(_("This KOReader has no Cloud storage list to choose a folder from. Use Connect Dropbox or Connect WebDAV.")) end)
 end
 
 function Cloud.describe()
     local s = Cloud.server()
     if not s then return _("no folder chosen") end
+    if s.aleph_app then return _("connected (Aleph's folder in Apps)") end -- 1.4.7
+    if Cloud.isWebDav(s) then
+        local host = s.address:match("^%a+://([^/]+)") or s.address
+        return "WebDAV " .. host .. ((s.url and s.url ~= "") and s.url or "/")
+    end
     return "Dropbox " .. ((s.url and s.url ~= "") and s.url or "/")
 end
 
@@ -235,6 +291,9 @@ local UUID = "%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x
 -- and stood still for minutes, once for 33 (crash.log 5 Dec 17:15, 18:34).
 -- The time limit could not stop it: it runs on KOReader's loop, which stood too.
 local MAX_IDENTITIES_PER_PULL = 60
+-- 1.4.37: book checksums checked against their files in one pull (each is
+-- kept per version of the file, so this is only the first syncs' work).
+local MD5_CHECKS_PER_PULL = 400
 local KEEP_FREE_KB = 120 * 1024      -- no more books read below this much free memory
 local KEEP_FREE_SMALL_KB = 110 * 1024
 local MAX_TAKEN_KB = 80 * 1024       -- nor once free memory has fallen this far since the pull began
@@ -362,9 +421,11 @@ function Cloud.readIdentity(path)
     local arc
     local ok, err = pcall(function()
         arc = require("ffi/archiver").Reader:new()
-        if not arc:open(path) then arc = nil; return end
+        -- 1.4.58: why a read failed, for crash.log (Paperwhite, 8 Dec: 283
+        -- books' updates held back with no reason given).
+        if not arc:open(path) then arc = nil; id.why = "the file could not be opened as a zip"; return end
         local sizes, raw, there, count = {}, {}, {}, 0
-        local function tooBig() id.nv, id.v, id.failed = 2, 2, nil end -- not read again until the file changes
+        local function tooBig() id.nv, id.v, id.failed, id.too_big = 2, 2, nil, true end -- not read again until the file changes
         -- 1.3.926: each file's checksum with its size (equal sizes were taken
         -- for equal text).
         local entries, why = (function(BC) return (BC.entriesFor or BC.zipEntries)(path, MAX_ZIP_DIR_BYTES) end)(require("aleph_bookcheck"))
@@ -405,25 +466,35 @@ function Cloud.readIdentity(path)
             return (there[p] or there[p:lower()] or false) and not (n and n >= 0 and n <= limit)
         end
         if over("META-INF/container.xml", MAX_CONTAINER_BYTES) then return tooBig() end
-        local container = arc:extractToMemory("META-INF/container.xml")
-        local opf_path = type(container) == "string" and container:match("full%-path%s*=%s*[\"']([^\"']+)[\"']")
-        if opf_path and over(opf_path, MAX_OPF_BYTES) then return tooBig() end
-        local opf = opf_path and arc:extractToMemory(opf_path)
-        if type(opf) ~= "string" then return end
+        local container = require("aleph_zip_read").extract(arc, "META-INF/container.xml")
+        if type(container) ~= "string" then id.why = "no META-INF/container.xml could be unpacked"; return end
+        local opf_path = container:match("full%-path%s*=%s*[\"']([^\"']+)[\"']")
+        if not opf_path then id.why = "container.xml names no OPF"; return end
+        if over(opf_path, MAX_OPF_BYTES) then return tooBig() end
+        local opf = require("aleph_zip_read").extract(arc, opf_path)
+        if type(opf) ~= "string" then id.why = "the OPF (" .. tostring(opf_path) .. ") could not be unpacked"; return end
         id.uuid, id.gr = Cloud.parseOpfIds(opf)
         -- 1.3.924: a file that holds another book than its name says.
         local title, authors = Cloud.parseOpfNames(opf)
+        -- 1.4.29: kept (short), so that two books carrying one id are told
+        -- apart by what they are, not only by their files' names.
+        if type(title) == "string" and title ~= "" then id.title = title:sub(1, 200) end
+        if type(authors) == "string" and authors ~= "" then id.authors = authors:sub(1, 200) end
         local ok_w, wrong = pcall(function()
             return require("aleph_repair").holdsOther(path, title, authors, require("aleph_cweb"))
         end)
-        if ok_w and wrong then id.wrong = true end
+        if ok_w and wrong then
+            id.wrong = true
+            -- 1.4.25: what the file holds, for crash.log.
+            id.inside = tostring(title or "?") .. " / " .. tostring(authors or "?")
+        end
         id.nv = 2
         id.v = 2 -- 1.3.50: Calibre's id only
         id.spine = Cloud.spineOf(opf, opf_path, sizes)
         id.failed = nil
     end)
     if arc then pcall(function() arc:close() end) end
-    if not ok then logger.warn("Aleph: cloud sync could not read the OPF of", path, err) end
+    if not ok then id.why = tostring(err); logger.warn("Aleph: cloud sync could not read the OPF of", path, err) end
     return id
 end
 
@@ -455,6 +526,7 @@ local function idsCache()
     end
     return ids_cache
 end
+Cloud._ids_for_test = function() return idsCache() end -- (for tests)
 local function saveIdsSoon()
     if ids_save_planned then return end
     ids_save_planned = true
@@ -471,30 +543,342 @@ function Cloud.fileStamp(path)
     return type(a) == "table" and (tostring(a.size) .. ":" .. tostring(a.modification)) or nil
 end
 
+-- 1.4.33: a stricter stamp for the session's checksum checks: also the
+-- status-change time and the inode, which a file copied or moved over the
+-- book changes even when it keeps the size and change time (where the file
+-- system keeps them: on FAT storage they may follow the change time).
+-- 1.4.103: where the Dropbox folder's list is kept between pulls (only the
+-- changes are asked for then: aleph_dropbox.lua D.listFolder). Not for WebDAV.
+function Cloud.listingFile(server)
+    if type(server) ~= "table" or server.type ~= "dropbox" then return nil end
+    local ok, dir = pcall(function() return require("datastorage"):getSettingsDir() end)
+    if not ok or type(dir) ~= "string" then return nil end
+    return dir .. "/aleph_cloud_listing.lua"
+end
+function Cloud.checkStamp(path)
+    local a
+    try(function() a = require("libs/libkoreader-lfs").attributes(path) end)
+    if type(a) ~= "table" then return nil end
+    return table.concat({ tostring(a.size), tostring(a.modification), tostring(a.change), tostring(a.ino) }, ":")
+end
+
+-- 1.4.37: a book's checksum is used for matching,
+-- sending and applying only once it has been checked against its file.
+-- What was checked is kept for each version of the file (Cloud.checkStamp)
+-- in settings/aleph_cloud_md5ok.lua, so a file is read once, not at every
+-- sync. md5_checked is this session's copy (1.4.32).
+local md5_checked = {} -- path -> { stamp, md5 }
+local md5ok_cache, md5ok_save_planned
+local function md5okPath() return require("datastorage"):getSettingsDir() .. "/aleph_cloud_md5ok.lua" end
+local function md5okCache()
+    if not md5ok_cache then
+        local t = File.read(md5okPath())
+        md5ok_cache = type(t) == "table" and t or {}
+    end
+    return md5ok_cache
+end
+local function saveMd5okSoon()
+    if md5ok_save_planned then return end
+    md5ok_save_planned = true
+    require("ui/uimanager"):nextTick(function()
+        md5ok_save_planned = false
+        File.write(md5okPath(), md5okCache())
+    end)
+end
+-- Kept from a check done elsewhere (the background process of a pull).
+function Cloud.keepCheckedMD5(path, stamp, md5)
+    if type(path) ~= "string" or type(stamp) ~= "string" or type(md5) ~= "string" or md5 == "" then return end
+    md5_checked[path] = { stamp = stamp, md5 = md5 }
+    local c = md5okCache()
+    local e = c[path]
+    if not (type(e) == "table" and e.s == stamp and e.m == md5) then
+        c[path] = { s = stamp, m = md5 }
+        saveMd5okSoon()
+    end
+end
+-- The file's own checksum when it was checked for this version of the file;
+-- nil when not (nothing read).
+function Cloud.checkedMD5(path)
+    local st = Cloud.checkStamp(path)
+    if not st then return nil end
+    local seen = md5_checked[path]
+    if seen and seen.stamp == st then return seen.md5, st end
+    local e = md5okCache()[path]
+    if type(e) == "table" and e.s == st and type(e.m) == "string" and e.m ~= "" then
+        md5_checked[path] = { stamp = st, md5 = e.m }
+        return e.m, st
+    end
+    return nil, st
+end
+-- The file's own checksum: kept, else worked out now (and kept); nil when
+-- the file cannot be read. `sink` (a table): in a background process, what
+-- was worked out is put there, path -> { s, m }, for the main one to keep.
+function Cloud.fileMD5(path, sink)
+    local known, st = Cloud.checkedMD5(path)
+    if known then return known end
+    local ok_m, m = pcall(function() return require("util").partialMD5(path) end)
+    if not (ok_m and type(m) == "string" and m ~= "") then return nil, ok_m and "no checksum" or tostring(m) end
+    if st then
+        if sink then
+            md5_checked[path] = { stamp = st, md5 = m }
+            sink[path] = { s = st, m = m }
+        else
+            Cloud.keepCheckedMD5(path, st, m)
+        end
+    end
+    return m
+end
+
 -- The kept identity of a book file, or nil, its stamp.
+-- 1.4.46: whether Cloud.readIdentity really read
+-- the book (not failed, not skipped as too big): only such a read may take the
+-- place of a kept identity.
+function Cloud.readOk(c)
+    return type(c) == "table" and not c.failed and c.v == 2 and not c.too_big
+end
+
+-- 1.4.47: a book's identity read between two
+-- readings of its strict stamp (Cloud.checkStamp); a file replaced while it
+-- was read (the stamps differ, or the file is not there) gives a failed read
+-- marked `changing`, which is kept nowhere and counts no failure: the book is
+-- read again later. Returns the identity and the stamp it is good for.
+function Cloud.readIdentityStable(path)
+    local before = Cloud.checkStamp(path)
+    local c = Cloud.readIdentity(path)
+    local after = Cloud.checkStamp(path)
+    if before == nil or before ~= after then
+        pcall(function() logger.info("Aleph: cloud: this book's file changed while it was read; read again later:", tostring(path)) end)
+        return { failed = true, changing = true }, nil
+    end
+    return c, after
+end
+
+-- 1.4.44: whether a kept identity is still its
+-- file's. Size and date (c.stamp, Cloud.fileStamp) as before; an identity
+-- read since 1.4.44 also carries the stricter stamp (c.cstamp,
+-- Cloud.checkStamp: also the status-change time and inode), so a file
+-- replaced with the same size and date is not taken for the old one. Kept
+-- identities from before have only c.stamp and are judged by it until read
+-- again.
+function Cloud.identityCurrent(path, c, st)
+    if type(c) ~= "table" or c.stamp == nil then return false end
+    st = st or Cloud.fileStamp(path)
+    if not st or c.stamp ~= st then return false end
+    if c.cstamp ~= nil and c.cstamp ~= Cloud.checkStamp(path) then return false end
+    return true
+end
 local function keptIdentity(path)
     local st = Cloud.fileStamp(path)
     local c = idsCache()[path]
     -- (1.3.924 and 1.3.926: read again once, for the checks on the file.)
-    if st and type(c) == "table" and c.stamp == st and c.v == 2
-            and (c.nv == 2 or not path:lower():match("%.epub$")) then return c end
+    if st and type(c) == "table" and Cloud.identityCurrent(path, c, st) and c.v == 2
+            and (c.nv == 2 or not path:lower():match("%.epub$")) then
+        -- 1.4.32: a book whose details could not be read three times (memory
+        -- short, mostly) was named by its checksum for good: read again once
+        -- a day (Colorsoft, 8 Dec: seven such books, all named by one
+        -- checksum, so sync sent only one of them).
+        if (tonumber(c.fails) or 0) >= READ_TRIES and not (c.uuid or c.gr)
+                and os.time() - (tonumber(c.gave_up) or 0) > 24 * 3600 then
+            return nil, st
+        end
+        return c, st -- (1.4.45: and the stamp, for the refresh of old identities)
+    end
     return nil, st
 end
 
+-- 1.4.58: the books whose kept identity (from before 1.4.44) could not be
+-- read again when an update for them came in: read first by the next
+-- pulls, with room of their own (REFRESH_MIN), so that their updates are not
+-- held back until every other book's details are read (Paperwhite, 8 Dec:
+-- 2,100 books never read took every pull's room, so no kept identity was
+-- ever read again, and 283 books' updates were held back pull after pull).
+local REFRESH_MIN = 20
+local FIRST_FREE_KB = 70 * 1024 -- free memory a held-back book's read still goes ahead with
+Cloud.REFRESH_MIN = REFRESH_MIN
+function Cloud.markRefreshFirst(path)
+    if type(path) ~= "string" then return end
+    pcall(function()
+        local t = State.readSetting("aleph_cloud_refresh_first")
+        if type(t) ~= "table" then t = {} end
+        if t[path] then return end
+        t[path] = os.time()
+        State.saveSetting("aleph_cloud_refresh_first", t)
+    end)
+end
+function Cloud.refreshFirst()
+    local t = State.readSetting("aleph_cloud_refresh_first")
+    return type(t) == "table" and t or {}
+end
+-- The kept identities to read again this pull: those marked first, then the
+-- others; as many as the room left, and at least REFRESH_MIN. Marks of books
+-- read again since (or gone) are dropped. Pure but for the marks (tests).
+function Cloud.planRefresh(legacy, todo_n, room)
+    local first = Cloud.refreshFirst()
+    local wanted, a, b = {}, {}, {}
+    for _i, t in ipairs(legacy) do
+        wanted[t.path] = true
+        if first[t.path] then t.first = true; a[#a + 1] = t else b[#b + 1] = t end
+    end
+    local dropped = false
+    for path in pairs(first) do if not wanted[path] then first[path] = nil; dropped = true end end
+    if dropped then pcall(function() State.saveSetting("aleph_cloud_refresh_first", first) end) end
+    for _i, t in ipairs(b) do a[#a + 1] = t end
+    local n = math.min(#a, math.max(REFRESH_MIN, (room or 0) - (todo_n or 0)))
+    local out = {}
+    for i = 1, n do out[i] = a[i] end
+    return out
+end
+
+local ids_rev = 0
 local function keepIdentity(path, c)
-    if type(c) == "table" and c.stamp then idsCache()[path] = c; saveIdsSoon() end
+    if type(c) == "table" and c.stamp then idsCache()[path] = c; ids_rev = ids_rev + 1; saveIdsSoon() end
+end
+
+-- 1.4.28: an id that different books carry here (Colorsoft, 7 Dec: seven
+-- books with one id, so sync sent only the one read last). Pure over the kept
+-- identities (and `extra`, those read in a pull and not kept yet, which come
+-- first): a map "u:<uuid>" / "g:<goodreads id>" -> the files that carry it.
+-- 1.4.29: each file is what its own OPF says (title and
+-- authors, kept from 1.4.29), or else its "Title - Author" name; two files
+-- that are not the same book by title AND author make the id untrusted, and
+-- so does a file that can be judged neither way, when another carries the id.
+function Cloud.sharedIds(cache, extra)
+    local Repair = require("aleph_repair")
+    local Check = require("aleph_bookcheck")
+    local by = {}
+    local function take(path, c)
+        -- (1.4.31: a wrong file's id is evidence too, though the file
+        -- itself is never matched: it carries what its OPF says)
+        if type(path) ~= "string" or type(c) ~= "table" then return end
+        local title, author = c.title, c.authors
+        if not (type(title) == "string" and title ~= "") then title, author = Repair.nameParts(path) end
+        for _i, k in ipairs({ type(c.uuid) == "string" and c.uuid ~= "" and ("u:" .. c.uuid) or false,
+                type(c.gr) == "string" and c.gr ~= "" and ("g:" .. c.gr) or false }) do
+            if k then
+                by[k] = by[k] or {}
+                table.insert(by[k], { path = path, title = title, author = author })
+            end
+        end
+    end
+    for path, c in pairs(extra or {}) do take(path, c) end
+    -- 1.4.43 (Paperwhite crash.log 8 Dec: 164 pairs of alphabetical
+    -- neighbours "in books by different authors", Truthwitch with The Truth):
+    -- a kept identity counts only while it is still that file's (same size
+    -- and date, Cloud.fileStamp). Identities read before a file was replaced
+    -- (the 25 Nov repair put the right book over files that held their
+    -- neighbour's) are not evidence: the book is read again in a later pull
+    -- and counted then.
+    for path, c in pairs(cache or {}) do
+        if not (extra and extra[path]) and Cloud.identityCurrent(path, c) then
+            take(path, c)
+        end
+    end
+    local out = {}
+    for k, list in pairs(by) do
+        if #list > 1 then
+            local bad = false
+            for i = 1, #list do
+                local a = list[i]
+                if not (a.title and a.author) then bad = true; break end
+                if i > 1 and not Check.sameBook(list[1].title, list[1].author, a.title, a.author) then bad = true; break end
+            end
+            if bad then out[k] = list end
+        end
+    end
+    return out
+end
+local shared, shared_rev, shared_told
+local function sharedNow()
+    if shared and shared_rev == ids_rev then return shared end
+    local ok, s = pcall(Cloud.sharedIds, idsCache())
+    shared, shared_rev = ok and s or {}, ids_rev
+    if not shared_told and next(shared) then
+        shared_told = true
+        pcall(function()
+            for k, list in pairs(shared) do
+                local names = {}
+                for _i, e in ipairs(list) do names[#names + 1] = (e.path:match("([^/]+)$")) end
+                logger.warn("Aleph: cloud: one id (" .. k .. ") in books by different authors, not used for them:", table.concat(names, "; "))
+            end
+        end)
+    end
+    return shared
+end
+-- The identity with an id that different books share here left out (then the
+-- other id, or the file's MD5, names the book).
+function Cloud.trusted(ident, s)
+    if type(ident) ~= "table" or not (ident.uuid or ident.gr) then return ident end
+    s = s or sharedNow()
+    local bad_u = ident.uuid and s["u:" .. tostring(ident.uuid)]
+    local bad_g = ident.gr and s["g:" .. tostring(ident.gr)]
+    if not (bad_u or bad_g) then return ident end
+    local out = {}
+    for k, v in pairs(ident) do out[k] = v end
+    if bad_u then out.uuid = nil end
+    if bad_g then out.gr = nil end
+    return out
 end
 
 -- { uuid, gr, spine, md5 } of a book here (its OPF read once per file).
-function Cloud.identity(path, md5)
+-- opts.strict (1.4.46: before an update is applied):
+-- a kept identity from before 1.4.44 (no strict stamp) is read again first;
+-- nil, "not checked" when that read fails; a third result true when the
+-- book's ids read differently now (the update is then looked at again).
+function Cloud.identity(path, md5, opts)
     local c, st = keptIdentity(path)
-    if not c then
-        c = Cloud.readIdentity(path)
-        c.stamp = st
-        keepIdentity(path, c)
+    local ids_changed = false
+    if c and opts and opts.strict and c.cstamp == nil and type(path) == "string" and path:lower():match("%.epub$") then
+        local fresh, cs = Cloud.readIdentityStable(path)
+        if not Cloud.readOk(fresh) then
+            -- 1.4.58: read again first by the next pulls' background process
+            -- (Cloud.refreshFirst), whatever else they have to read.
+            Cloud.markRefreshFirst(path)
+            return nil, "not checked", nil, fresh and (fresh.why or (fresh.changing and "the file changed while it was read")
+                or (fresh.too_big and "the file is too big to check")) or nil
+        end
+        fresh.stamp, fresh.cstamp = st, cs
+        if fresh.uuid ~= c.uuid or fresh.gr ~= c.gr or (fresh.wrong and true or false) ~= (c.wrong and true or false) then ids_changed = true end
+        keepIdentity(path, fresh)
+        c = fresh
     end
-    return { uuid = c.uuid, gr = c.gr, spine = c.spine, wrong = c.wrong,
-        md5 = (type(md5) == "string" and md5 ~= "") and md5 or nil }
+    if not c then
+        local cs
+        c, cs = Cloud.readIdentityStable(path)
+        c.stamp, c.cstamp = st, cs -- (1.4.44: and the stricter stamp, 1.4.47: the one it was read under)
+        if c.failed and not c.changing then -- 1.4.32: counted as in a pull's reads
+            local before = idsCache()[path]
+            c.fails = (type(before) == "table" and before.stamp == st and tonumber(before.fails) or 0) + 1
+            if c.fails >= READ_TRIES then c.v, c.nv, c.failed, c.gave_up = 2, 2, nil, os.time() end
+        end
+        if not c.changing then keepIdentity(path, c) end
+    end
+    return Cloud.trusted({ uuid = c.uuid, gr = c.gr, spine = c.spine, wrong = c.wrong,
+        md5 = (type(md5) == "string" and md5 ~= "") and md5 or nil }), nil, ids_changed
+end
+
+-- 1.4.26: the book files sync found holding another book than their name
+-- says (read from the file's own OPF), for Fix wrongly updated books: the
+-- library may still show the title KOReader kept from before the file changed.
+function Cloud.wrongPaths()
+    local out = {}
+    pcall(function()
+        for path, c in pairs(idsCache()) do
+            if type(c) == "table" and c.wrong and type(path) == "string" then out[path] = true end
+        end
+    end)
+    return out
+end
+
+-- 1.4.27: the key sync names this book by (its Calibre or Goodreads id), from
+-- the identity kept for this file as it is now; nil when none is kept (the
+-- file is not read here). For Find duplicate books.
+function Cloud.keptKey(path)
+    local ok, key = pcall(function()
+        local c = keptIdentity(path)
+        if not c or c.wrong then return nil end
+        return Cloud.bookKeys(Cloud.trusted({ uuid = c.uuid, gr = c.gr }))[1]
+    end)
+    return ok and key or nil
 end
 
 -- The identity another device sent (files from 1.3.25 and before: MD5 only).
@@ -590,8 +974,10 @@ function Cloud.rememberOthers(snaps)
             local k = othersKey(snap)
             local old = list[k]
             -- (1.3.58: also an entry that lacks the day the book was finished.)
+            -- (1.4.23: and one that lacks the title, sent by 1.4.23 or newer.)
             if not old or (tonumber(snap.ts) or 0) > (tonumber(old.ts) or 0)
-                    or (old.done == nil and type(summary.modified) == "string" and tonumber(snap.ts) == tonumber(old.ts)) then
+                    or (old.done == nil and type(summary.modified) == "string" and tonumber(snap.ts) == tonumber(old.ts))
+                    or (old.title == nil and type(snap.title) == "string" and snap.title ~= "") then
                 list[k] = { v = 2, device = snap.device, label = snap.label, md5 = ids.md5, uuid = ids.uuid, gr = ids.gr,
                     title = snap.title, authors = snap.authors, percent = tonumber(pos.percent),
                     pos_ts = math.max(tonumber(pos.ts) or 0, tonumber(snap.read_ts) or 0), status = summary.status, ts = tonumber(snap.ts),
@@ -689,7 +1075,7 @@ function Cloud.otherFor(book)
         others_index = { v = others_version, by = by }
     end
     local by = others_index.by
-    local c = type(book.path) == "string" and idsCache()[book.path] or nil
+    local c = type(book.path) == "string" and Cloud.trusted(idsCache()[book.path]) or nil
     local best
     local tk = (not (c and (c.uuid or c.gr))) and book.title and Cloud.titleKey(book.title, book.authors) or nil
     for _i, key in ipairs({ c and c.uuid and ("u:" .. c.uuid) or false, c and c.gr and ("g:" .. c.gr) or false,
@@ -703,7 +1089,7 @@ end
 -- 1.3.945: every key a book here, or another device's entry, can be known by.
 -- A book's entry in a list of keys already here is that book again.
 function Cloud.knownKeys(b)
-    local c = type(b.path) == "string" and idsCache()[b.path] or nil
+    local c = type(b.path) == "string" and Cloud.trusted(idsCache()[b.path]) or nil
     local keys = {}
     local uuid, gr = (c and c.uuid) or b.uuid, (c and c.gr) or b.gr
     if uuid then keys[#keys + 1] = "u:" .. uuid end
@@ -880,6 +1266,17 @@ local function sigOf(summary)
         .. (summary.aleph_status and ("|" .. summary.aleph_status) or "")
 end
 
+-- 1.4.18: the day a finished book was finished (or, being read again, first
+-- finished), "" otherwise. Not part of sigOf: a day changed by hand on the
+-- Reading goal page is a change of its own (meta.done_day), so that it goes
+-- to the other e-reader without every book's sync stamp changing at once.
+local function doneDay(summary)
+    if type(summary) ~= "table" then return "" end
+    if summary.status == "complete" then return tostring(summary.modified or "") end
+    return tostring(summary.aleph_finished or "")
+end
+Cloud._doneDay = doneDay
+
 -- A "YYYY-MM-DD" day as a time (noon), or 0.
 local function dayEpoch(day)
     local y, m, d = tostring(day or ""):match("^(%d+)-(%d+)-(%d+)")
@@ -911,15 +1308,19 @@ end
 
 -- Aleph's own Dropbox client (aleph_dropbox.lua). KOReader's is private to its
 -- Cloud storage plugin in current builds and its calls changed between builds.
-local function dropboxApi()
-    local ok, api = pcall(require, "aleph_dropbox")
-    if ok and type(api) == "table" then return api end
-    return nil
+-- 1.4.84: or Aleph's WebDAV client, for a WebDAV server (Cloud.apiFor).
+local function dropboxApi(server)
+    return Cloud.apiFor(server)
 end
 
 -- In the background process: a Dropbox access token (they last four hours;
 -- the saved one is a refresh token, as in KOReader's Cloud storage).
 local function tokenFor(api, server)
+    -- 1.4.84: WebDAV: the address, user name and password (no token).
+    if Cloud.isWebDav(server) then
+        if type(api.credentials) ~= "function" then return nil, "Aleph's WebDAV client did not load" end
+        return api.credentials(server)
+    end
     if type(server.address) == "string" and server.address ~= "" then
         local token, life = api.getAccessToken(server.password, server.address)
         return token, life
@@ -934,6 +1335,7 @@ end
 -- the refresh token it came from; used until five minutes before it ends.
 local function tokenOwner(server) return require("ffi/sha2").md5(tostring(server.password)) end
 local function keptToken(server)
+    if Cloud.isWebDav(server) then return nil end -- (1.4.84: nothing to keep)
     local t = gs():readSetting("aleph_cloud_access")
     if type(t) == "table" and type(t.token) == "string" and t.owner == tokenOwner(server)
             and (tonumber(t.until_ts) or 0) > os.time() + 300 then
@@ -973,18 +1375,34 @@ function Cloud.snapshot(path, ui)
     -- rated in the file browser or on Home, or given its status by the other
     -- device): its checksum worked out now, as KOReader does when it opens a
     -- book, so its state can go too ("88 of 453 sent", the rest skipped, 24 Nov).
+    -- 1.4.32: the checksum in the book's notes is KOReader's of the file as
+    -- it was when first opened; it is not worked out again when the file is
+    -- replaced (Colorsoft, 8 Dec: seven books' notes held one checksum). It is
+    -- checked against the file (Cloud.fileMD5: once for each version of the
+    -- file) and put right. 1.4.34: a checksum that cannot be checked is not
+    -- used: the book waits ("checksum not checked", a failure for
+    -- Cloud.pushMany, so it stays pending and is tried again).
     local md5_written = false
-    if (type(md5) ~= "string" or md5 == "") and not live then
-        local ok_m, m = pcall(function() return require("util").partialMD5(path) end)
-        if ok_m and type(m) == "string" and m ~= "" then
-            md5 = m
+    local stored = (type(md5) == "string" and md5 ~= "") and md5 or nil
+    if stored or not live then
+        local real, why = Cloud.fileMD5(path)
+        if not real then
+            if stored then
+                logger.warn("Aleph: cloud: not sent for now, this book's checksum could not be checked against its file:", path, why or "")
+                return nil, "checksum not checked"
+            end
+        elseif real ~= stored then
+            if stored then
+                logger.warn("Aleph: cloud: the checksum in this book's notes was not its file's, put right:", path, stored, "->", real)
+            end
+            md5 = real
             md5_written = true
             ds:saveSetting("partial_md5_checksum", md5)
         end
     end
     if type(md5) ~= "string" or md5 == "" then return nil, "no checksum yet" end
     local ident = Cloud.identity(path, md5)
-    if ident.wrong then return nil, "wrong file" end
+    if ident.wrong then return nil, "wrong file", ident.inside end
 
     local meta = ds:readSetting("aleph_cloud")
     local meta_before = type(meta) == "table" and copy(meta) or nil
@@ -1062,6 +1480,31 @@ function Cloud.snapshot(path, ui)
 
     local summary = ds:readSetting("summary")
     local props = ds:readSetting("doc_props")
+    -- 1.4.23: a book never opened in KOReader has no doc_props (marked
+    -- finished from Aleph's library, from Goodreads, from Calibre): its title
+    -- and authors from Aleph's library, else the file's name. The other
+    -- e-reader showed such a book as "?" on its Reading goal page.
+    if not (type(props) == "table" and type(props.title) == "string" and props.title ~= "") then
+        local title, authors
+        try(function()
+            local lib = require("aleph_local").shared()
+            for _i, b in ipairs(lib and lib.books or {}) do
+                if b.path == path then
+                    title = b.title
+                    if type(b.authors) == "table" and #b.authors > 0 then authors = table.concat(b.authors, "\n") end
+                    break
+                end
+            end
+        end)
+        title = title or (tostring(path or ""):match("([^/]+)$") or ""):gsub("%.[^.]+$", "")
+        if title ~= "" then
+            local merged = {}
+            for k, v in pairs(type(props) == "table" and props or {}) do merged[k] = v end
+            merged.title = title
+            if authors and not (type(merged.authors) == "string" and merged.authors ~= "") then merged.authors = authors end
+            props = merged
+        end
+    end
     -- When status or stars last changed: seen as a change from the last look
     -- (the first look takes the day KOReader wrote, or nothing).
     local sig = sigOf(summary)
@@ -1069,8 +1512,12 @@ function Cloud.snapshot(path, ui)
         meta.summary_ts = dayEpoch(type(summary) == "table" and summary.modified)
     elseif sig ~= meta.summary_sig then
         meta.summary_ts = os.time()
+    -- 1.4.18: only the finished day changed (the Reading goal page).
+    elseif meta.done_day ~= nil and doneDay(summary) ~= meta.done_day then
+        meta.summary_ts = os.time()
     end
     meta.summary_sig = sig
+    meta.done_day = doneDay(summary)
     -- 1.3.61: the sidecar is written only when the stamps changed. It was
     -- written at every look, so every sync made KOReader's sidecar newer for
     -- every book and Home's library scan read all of them again (about 360
@@ -1147,8 +1594,8 @@ local function drainPushes()
     local pid = Job.start(function()
         local out = { ok = false, done = {}, codes = {} }
         local ok2, err = pcall(function()
-            local api = dropboxApi()
-            if not api then out.error = "Aleph's Dropbox client did not load"; return end
+            local api = dropboxApi(job.server)
+            if not api then out.error = "Aleph's sync client did not load"; return end
             local token, why = tokenFor(api, job.server)
             if not token then out.error = "no token: " .. tostring(why); return end
             out.token, out.token_life = token, why
@@ -1225,7 +1672,8 @@ function Cloud.claim(name, path, snap)
     if type(owners) ~= "table" then owners = {} end
     local at = math.max(tonumber(snap.read_ts) or 0, tonumber(snap.pos and snap.pos.ts) or 0)
     local o = owners[name]
-    if o and o.path ~= path and Cloud.fileStamp(o.path) and at <= (tonumber(o.at) or 0) then return false end
+    -- 1.4.25: and which copy (for crash.log).
+    if o and o.path ~= path and Cloud.fileStamp(o.path) and at <= (tonumber(o.at) or 0) then return false, o.path end
     owners[name] = { path = path, at = at }
     State.saveSetting("aleph_cloud_owner", owners)
     return true
@@ -1240,6 +1688,7 @@ end
 -- only when every requested book with a state was snapshotted AND sent. A book
 -- that could not be sent stays on the list of pending ones.
 function Cloud.pushMany(ui, paths, on_done, force)
+    if Cloud.booksPaused() then return false, "paused" end -- 1.4.6
     local server = Cloud.server()
     if #paths == 0 then return false, "nothing" end
     if not (server and Cloud.enabled()) or not Job.available() then return false, "unavailable" end
@@ -1255,10 +1704,12 @@ function Cloud.pushMany(ui, paths, on_done, force)
     job.sigs = {}
     local unchanged = 0
     for _i, path in ipairs(paths) do
-        local ok_s, snap, why_not = pcall(Cloud.snapshot, path, ui)
+        local ok_s, snap, why_not, inside = pcall(Cloud.snapshot, path, ui)
         if ok_s and why_not == "wrong file" then
             markDirty(path, false)
-            logger.warn("Aleph: cloud: not synced, the file holds another book than its name says:", path)
+            -- 1.4.25: and the book it holds.
+            logger.warn("Aleph: cloud: not synced, the file holds another book than its name says:", path,
+                inside and ("- it holds: " .. inside) or "")
         end
         local sig = ok_s and type(snap) == "table" and not force and signature(snap) or nil
         local prev = last_sent[path]
@@ -1271,10 +1722,15 @@ function Cloud.pushMany(ui, paths, on_done, force)
             local ok_j, text = pcall(JSON.encode, snap)
             if ok_j and type(text) == "string" then
                 local name = Cloud.fileName(snap)
-                if name and not Cloud.claim(name, path, snap) then
-                    written = true -- left out on purpose, not a failure
-                    markDirty(path, false)
-                    name = nil
+                local other_copy, other_key
+                if name then
+                    local claimed, other = Cloud.claim(name, path, snap)
+                    if not claimed then
+                        written = true -- left out on purpose, not a failure
+                        markDirty(path, false)
+                        name, other_copy = nil, other
+                        other_key = Cloud.fileName(snap)
+                    end
                 end
                 local f = name and io.open(dir .. "/" .. name, "w")
                 if f then
@@ -1290,7 +1746,11 @@ function Cloud.pushMany(ui, paths, on_done, force)
                         markDirty(path, true)
                     end
                 elseif not name and written then
-                    logger.warn("Aleph: cloud: not sent, another copy of this book here was read later:", path)
+                    -- 1.4.25: the other copy named. It is the same book for sync
+                    -- (the same Calibre or Goodreads id inside), whatever its
+                    -- name, title or format; Find duplicate books goes by title.
+                    logger.warn("Aleph: cloud: not sent, another copy of this book here was read later:", path,
+                        other_copy and ("- the copy read later (same sync key " .. tostring(other_key) .. "): " .. other_copy) or "")
                 end
             end
             if not written then
@@ -1300,6 +1760,9 @@ function Cloud.pushMany(ui, paths, on_done, force)
         elseif not ok_s then
             job.failed = job.failed + 1
             logger.warn("Aleph: cloud state of", path, "not taken:", snap)
+        elseif why_not == "checksum not checked" then
+            -- 1.4.33: left on the pending list, the batch is not "ok".
+            job.failed = job.failed + 1
         end
     end
     if unchanged > 0 then
@@ -1339,10 +1802,58 @@ function Cloud.apply(path, snap, opts)
             if e[2] == nil then ds:delSetting(e[1]) else ds:saveSetting(e[1], e[2]) end
         end
     end
-    local mine = Cloud.identity(path, ds:readSetting("partial_md5_checksum"))
+    -- 1.4.37: the book's identity from its file's
+    -- own checksum, never from one in its notes that was not checked (it may
+    -- be stale and another book's). Cannot be checked: looked at again later.
+    local stored = ds:readSetting("partial_md5_checksum")
+    local real = Cloud.fileMD5(path)
+    if not real then
+        logger.warn("Aleph: cloud: not taken in for now, this book's checksum could not be checked against its file:", path)
+        return false, "checksum not checked"
+    end
+    local md5_fixed = false
+    if real ~= stored then
+        logger.warn("Aleph: cloud: the checksum in this book's notes was not its file's, put right:", path, tostring(stored), "->", real)
+        ds:saveSetting("partial_md5_checksum", real)
+        before[#before + 1] = { "partial_md5_checksum", real } -- (kept if the merge is refused: it is the file's own)
+        md5_fixed = true
+    end
+    -- 1.4.41 (crash.log 8 Dec: 15 books put right at 11:40 while their
+    -- updates came in, and again at 11:52 when they were sent): a checksum
+    -- put right is saved at once, also when nothing else is taken in (the
+    -- update is for another book, brings nothing new, or is refused), with
+    -- the same safety copy of the book's notes first.
+    local function keepFix()
+        if not md5_fixed then return end
+        md5_fixed = false
+        local ok_b, made = pcall(function() return require("aleph_safety").backupSidecar(path) end)
+        if not ok_b or made == false then
+            logger.warn("Aleph: cloud: no safety copy of the book's data, its checksum is put right later:", path)
+            return
+        end
+        local ok_f, flushed = pcall(function() return ds:flush() end)
+        if not ok_f or not flushed then
+            logger.warn("Aleph: cloud: the book's corrected checksum could not be saved:", path)
+        end
+    end
+    local mine, _not_checked, ids_changed, read_why = Cloud.identity(path, real, { strict = true })
+    -- 1.4.46: a kept identity from before 1.4.44 is read again before an
+    -- update goes in; not readable now, or reading differently: the update
+    -- waits and is looked at again (matched anew by what the file holds).
+    if not mine then
+        keepFix()
+        logger.warn("Aleph: cloud: not taken in for now, this book's details could not be read again:", path,
+            "(" .. tostring(read_why or "no reason given") .. ")")
+        return false, "identity not checked"
+    end
+    if ids_changed then
+        keepFix()
+        logger.warn("Aleph: cloud: not taken in, this book's ids changed since they were read; looked at again:", path)
+        return false, "identity changed"
+    end
     local theirs = Cloud.snapIdentity(snap)
-    if mine.wrong then return false, "wrong file" end
-    if not Cloud.sameBook(mine, theirs) then return false, "another book" end
+    if mine.wrong then keepFix(); return false, "wrong file" end
+    if not Cloud.sameBook(mine, theirs) then keepFix(); return false, "another book" end
     -- Places (highlights, bookmarks, the position) only where the text of the
     -- two copies is the same; status and stars in any case.
     local function placeHere(k) return Cloud.keyOk(k, mine, theirs) end
@@ -1483,15 +1994,20 @@ function Cloud.apply(path, snap, opts)
         local local_ts
         if meta.summary_sig == nil then
             local_ts = dayEpoch(type(mine_summary) == "table" and mine_summary.modified)
-        elseif sigOf(mine_summary) ~= meta.summary_sig then
+        elseif sigOf(mine_summary) ~= meta.summary_sig
+                or (meta.done_day ~= nil and doneDay(mine_summary) ~= meta.done_day) then
             local_ts = os.time()
         else
             local_ts = tonumber(meta.summary_ts) or 0
         end
         local remote_ts = tonumber(snap.summary_ts) or dayEpoch(rs.modified)
-        if remote_ts > local_ts and sigOf(rs) ~= sigOf(mine_summary) then
+        -- 1.4.18: a finished day changed on the other e-reader is taken too
+        -- (the same status, another day), when that change is the later one.
+        local other_day = rs.status == "complete" and type(mine_summary) == "table" and mine_summary.status == "complete"
+            and doneDay(rs) ~= "" and doneDay(rs) ~= doneDay(mine_summary)
+        if remote_ts > local_ts and (sigOf(rs) ~= sigOf(mine_summary) or other_day) then
             ds:saveSetting("summary", copy(rs))
-            meta.summary_sig, meta.summary_ts = sigOf(rs), remote_ts
+            meta.summary_sig, meta.summary_ts, meta.done_day = sigOf(rs), remote_ts, doneDay(rs)
             changed = true
         end
     end
@@ -1510,6 +2026,7 @@ function Cloud.apply(path, snap, opts)
     end
     -- 1.3.61: written only when something changed (see Cloud.snapshot).
     if changed or meta_before == nil or not sameValue(meta_before, meta) then
+        md5_fixed = false -- (saved with the rest)
         ds:saveSetting("aleph_cloud", meta)
         -- 1.3.944: KOReader answers nothing when it could not write: not
         -- taken, so it is looked at again.
@@ -1520,6 +2037,7 @@ function Cloud.apply(path, snap, opts)
             return false, "save failed"
         end
     end
+    keepFix() -- 1.4.41: nothing else to save: the corrected checksum alone
     -- Merged or newly tombstoned: the other device should hear of the result.
     if changed or made_tombstone then markDirty(path, true) end
     return changed
@@ -1566,7 +2084,8 @@ end
 -- open is left for later (not marked as dealt with).
 function Cloud.applyHandler(path, snap)
     local _changed, why = Cloud.apply(path, snap)
-    if why == "open" or why == "no backup" or why == "save failed" then return false, why end -- looked at again
+    if why == "open" or why == "no backup" or why == "save failed" or why == "checksum not checked"
+            or why == "identity not checked" or why == "identity changed" then return false, why end -- looked at again
     return true
 end
 
@@ -1577,6 +2096,7 @@ end
 -- dealt with (not looked at again until it changes). on_done(ok, n): n files
 -- handled.
 function Cloud.pull(books, on_done, handler, opts)
+    if Cloud.booksPaused() then return false end -- 1.4.6
     opts = opts or {}
     local server = Cloud.server()
     if not (server and Cloud.enabled()) then
@@ -1592,10 +2112,41 @@ function Cloud.pull(books, on_done, handler, opts)
         by_key[key] = by_key[key] or {}
         table.insert(by_key[key], path)
     end
+    -- 1.4.29: the books matched by their ids only once every
+    -- identity of this pull is known (kept and newly read), so that an id two
+    -- of them carry is seen before either is put in the index.
+    local queued = {}
     local function addBook(path, ident)
         if ident.wrong then return end -- 1.3.924
-        for _i, k in ipairs(matchKeys(ident)) do add(k, path) end
+        queued[#queued + 1] = { path = path, ident = ident }
     end
+    local pull_idents -- (the background process's out.idents)
+    local pull_shared, pull_shared_n
+    local function sharedForPull()
+        local n = 0
+        for _k in pairs(pull_idents or {}) do n = n + 1 end
+        if not pull_shared or pull_shared_n ~= n then
+            local ok, s = pcall(Cloud.sharedIds, idsCache(), pull_idents)
+            pull_shared, pull_shared_n = ok and s or {}, n
+        end
+        return pull_shared
+    end
+    -- 1.4.31: when not every book's identity is known (more than a
+    -- pull reads, memory short, a read failed), an id may look unique only
+    -- because the other book carrying it is not read yet: the books are then
+    -- matched by their exact file (MD5) only, until a pull has read them all.
+    local function indexQueued(complete)
+        local s = sharedForPull()
+        for _i, q in ipairs(queued) do
+            if complete then
+                for _j, k in ipairs(matchKeys(Cloud.trusted(q.ident, s))) do add(k, q.path) end
+            elseif type(q.ident.md5) == "string" and q.ident.md5 ~= "" then
+                add(q.ident.md5, q.path)
+            end
+        end
+        queued = {}
+    end
+    local pull_complete = true
     -- 1.3.46: the books the other devices read lately are looked at first
     -- (their OPF read in this pull), not after the first few hundred: a book
     -- never opened here (no MD5 yet) is found only by its OPF.
@@ -1611,18 +2162,37 @@ function Cloud.pull(books, on_done, handler, opts)
         end
     end
     local again_later = {} -- 1.3.947: read before without success: after the others
+    -- 1.4.32: a checksum that several books' notes hold is not their files'
+    -- (Colorsoft, 8 Dec: seven books, one checksum). 1.4.37:
+    -- no checksum from a book's notes is used to match it until it
+    -- has been checked against the file (Cloud.checkedMD5: kept for each
+    -- version of the file). The ones not checked yet are checked in the
+    -- background process below (at most MD5_CHECKS_PER_PULL a pull); until
+    -- then such a book is matched by its ids only. A stale checksum is
+    -- replaced by the file's own.
+    local verified_md5, to_check, md5_only = {}, {}, {}
+    -- 1.4.45: kept identities from before 1.4.44
+    -- (no strict stamp, c.cstamp) are read again little by little, in the
+    -- room a pull has left under MAX_IDENTITIES_PER_PULL; meanwhile they are
+    -- used as before (judged by size and date: leaving them out of the shared
+    -- id census would hide real collisions, and out of matching would stop
+    -- sync by id for most books until all are read again).
+    local legacy = {}
     for _i, b in ipairs(books) do
         if type(b.path) == "string" and Cloud.rolling(b.path) then
-            local md5 = (type(b.md5) == "string" and b.md5 ~= "") and b.md5 or nil
+            local stored = (type(b.md5) == "string" and b.md5 ~= "") and b.md5 or nil
+            local md5 = stored and Cloud.checkedMD5(b.path) or nil
+            if md5 then verified_md5[b.path] = md5 elseif stored then to_check[#to_check + 1] = b.path end
             local kept, st = keptIdentity(b.path)
             if kept then
                 addBook(b.path, { uuid = kept.uuid, gr = kept.gr, md5 = md5, wrong = kept.wrong })
+                if kept.cstamp == nil and st and b.path:lower():match("%.epub$") then legacy[#legacy + 1] = { path = b.path, stamp = st } end
             elseif st and b.path:lower():match("%.epub$") then
                 local before = idsCache()[b.path]
                 local list = (type(before) == "table" and before.stamp == st and before.v ~= 2) and again_later or todo
                 list[#list + 1] = { path = b.path, stamp = st, md5 = md5 }
-            elseif md5 then
-                add(md5, b.path)
+            elseif stored then
+                md5_only[#md5_only + 1] = b.path
             end
         end
     end
@@ -1630,9 +2200,12 @@ function Cloud.pull(books, on_done, handler, opts)
     -- the ones past this pull's share match by MD5 until a later one
     local past_share = math.max(0, #todo - MAX_IDENTITIES_PER_PULL)
     for i = #todo, MAX_IDENTITIES_PER_PULL + 1, -1 do
-        if todo[i].md5 then add(todo[i].md5, todo[i].path) end
+        md5_only[#md5_only + 1] = todo[i].path -- (1.4.37: by its checked checksum, below)
         todo[i] = nil
     end
+    -- 1.4.45: the room left this pull, for kept identities to read again.
+    -- 1.4.58: at least REFRESH_MIN, the ones whose updates were held back first.
+    local refresh = Cloud.planRefresh(legacy, #todo, MAX_IDENTITIES_PER_PULL)
     local seen = State.readSetting("aleph_cloud_seen")
     if type(seen) ~= "table" then
         seen = {}
@@ -1670,6 +2243,7 @@ function Cloud.pull(books, on_done, handler, opts)
     local busy_now = Job.heavyBusy and Job.heavyBusy()
     local pid = (not busy_now) and Job.start(function()
         local out = { ok = false, files = {}, idents = {} }
+        pull_idents = out.idents
         -- 1.3.69: the process is a copy of KOReader: its collector walking the
         -- whole heap copies pages (about 85 MB each, 1.3.59), and the Paperwhite
         -- lost pulls started with 150 MB free. Rarely while the books' OPFs are
@@ -1689,18 +2263,28 @@ function Cloud.pull(books, on_done, handler, opts)
                 if not kb then return false end
                 if not began then began, keep = kb, Mem.need(KEEP_FREE_KB, KEEP_FREE_SMALL_KB) end
                 short = kb < keep or began - kb > MAX_TAKEN_KB
+                -- 1.4.89: another KOReader copy appeared (the Cover browser):
+                -- this one stops reading books well before memory runs out.
+                if not short and Mem.siblingForks and kb < Mem.need(150 * 1024, 200 * 1024) and Mem.siblingForks() > 0 then short = true end
                 return short
             end
             local skipped, read_since = 0, 0
             -- 1.3.956: reads a book's identity, counting the reads that failed.
             local function readBook(path, stamp)
-                local c = Cloud.readIdentity(path)
-                c.stamp = stamp
+                local c, cs = Cloud.readIdentityStable(path)
+                c.stamp, c.cstamp = stamp, cs -- (1.4.44; 1.4.47: the stamp it was read under)
+                if c.changing then
+                    -- 1.4.47: the file changed while it was read: kept nowhere,
+                    -- no failure counted; the pull goes by exact files this time.
+                    pull_complete = false
+                    return c
+                end
                 if c.failed then
                     local before = idsCache()[path]
                     c.fails = (type(before) == "table" and before.stamp == stamp and before.fails or 0) + 1
-                    if c.fails >= READ_TRIES then c.v, c.nv, c.failed = 2, 2, nil end
+                    if c.fails >= READ_TRIES then c.v, c.nv, c.failed, c.gave_up = 2, 2, nil, os.time() end
                 end
+                if c.failed then pull_complete = false end
                 out.idents[path] = c
                 -- 1.3.957: what was read is kept on the way, so a pull that is
                 -- stopped (time, memory) does not lose it.
@@ -1712,6 +2296,31 @@ function Cloud.pull(books, on_done, handler, opts)
                 return c
             end
             tight()
+            -- 1.4.37: the checksums of books here not yet checked against
+            -- their files (kept by the main process from out.md5ok).
+            out.md5ok = {}
+            local checked_n, unchecked_left = 0, 0
+            for _i, p in ipairs(to_check) do
+                if checked_n >= MD5_CHECKS_PER_PULL or tight() then
+                    unchecked_left = unchecked_left + 1
+                else
+                    checked_n = checked_n + 1
+                    local m = Cloud.fileMD5(p, out.md5ok)
+                    if m then verified_md5[p] = m else unchecked_left = unchecked_left + 1 end
+                end
+            end
+            if unchecked_left > 0 then
+                pcall(function() logger.info("Aleph: cloud: " .. unchecked_left .. " book(s) whose checksum is not checked against the file yet: matched by their ids only this time") end)
+            end
+            for _i, q in ipairs(queued) do
+                if q.ident.md5 == nil then q.ident.md5 = verified_md5[q.path] end
+            end
+            for _i, t in ipairs(todo) do
+                if t.md5 == nil then t.md5 = verified_md5[t.path] end
+            end
+            for _i, p in ipairs(md5_only) do
+                if verified_md5[p] then add(verified_md5[p], p) end
+            end
             for _i, t in ipairs(todo) do
                 if tight() then
                     skipped = skipped + 1
@@ -1722,13 +2331,63 @@ function Cloud.pull(books, on_done, handler, opts)
                     read_n = read_n + 1
                 end
             end
+            -- 1.4.45: kept identities from before 1.4.44 read again (with the
+            -- strict stamp now); one that reads differently replaces what was
+            -- queued for that book.
+            -- (1.4.46: its own read, not readBook: a
+            -- read that fails, or is skipped as too big, leaves the kept
+            -- identity as it is, in the checkpoint and the result alike, and
+            -- counts no failure.)
+            local refreshed, done_ok, changed_ids, why_told = 0, 0, 0, 0
+            for _i, t in ipairs(refresh) do
+                -- 1.4.58: a book whose update was held back is read with less
+                -- free memory than the rest need (an OPF is a few KB).
+                if tight() and not (t.first and (freeKB() or 0) > FIRST_FREE_KB) then break end
+                local c, cs = Cloud.readIdentityStable(t.path)
+                refreshed = refreshed + 1
+                if not Cloud.readOk(c) and why_told < 5 then
+                    why_told = why_told + 1
+                    pcall(function() logger.warn("Aleph: cloud: kept book details could not be read again:", t.path,
+                        "(" .. tostring(c and (c.why or (c.changing and "changing") or (c.too_big and "too big")) or "?") .. ")") end)
+                end
+                if Cloud.readOk(c) then
+                    done_ok = done_ok + 1
+                    c.stamp, c.cstamp = t.stamp, cs
+                    out.idents[t.path] = c
+                    for _j, q in ipairs(queued) do
+                        if q.path == t.path then
+                            if q.ident.uuid ~= c.uuid or q.ident.gr ~= c.gr or (q.ident.wrong and true or false) ~= (c.wrong and true or false) then
+                                changed_ids = changed_ids + 1
+                                q.ident = { uuid = c.uuid, gr = c.gr, md5 = q.ident.md5, wrong = c.wrong }
+                            end
+                            break
+                        end
+                    end
+                end
+            end
+            -- (1.4.48: counted by the reads that took,
+            -- so a read that failed or met a changing file is still "left".)
+            if refreshed > 0 then
+                local left = #legacy - done_ok
+                pcall(function() logger.info("Aleph: cloud: " .. done_ok .. " of " .. refreshed .. " kept book detail(s) from before 1.4.44 read again"
+                    .. (changed_ids > 0 and (", " .. changed_ids .. " had changed") or "")
+                    .. (left > 0 and ("; " .. left .. " left for later pulls") or "")) end)
+            end
             if short then out.short = { read = read_n, of = #todo } end
+            if past_share > 0 or skipped > 0 then pull_complete = false end
+            if not pull_complete then
+                pcall(function() logger.info("Aleph: cloud: not every book's details read yet (" .. (past_share + skipped) .. " left): books matched by their exact file this time") end)
+            end
+            indexQueued(pull_complete)
             -- 1.3.948: a book is handed back to KOReader only with its
             -- identity known, so that nothing is read on the screen's own
             -- loop (title matching and putting a file in did). Not known and
             -- not to be read now: nil, and its file waits.
             local extra_reads = 0
-            local function known(path, md5)
+            -- 1.4.37: the checksum given is not used; only the file's own,
+            -- checked one (verified_md5), as the books were indexed.
+            local function known(path, _given)
+                local md5 = verified_md5[path]
                 local c = out.idents[path] or keptIdentity(path)
                 if not c and not path:lower():match("%.epub$") then c = {} end
                 if not c then
@@ -1739,11 +2398,10 @@ function Cloud.pull(books, on_done, handler, opts)
                 -- 1.3.956: a read that failed is not handed back: KOReader
                 -- would read the book again on the screen's own loop.
                 if c.failed then return nil end
-                return { uuid = c.uuid, gr = c.gr, spine = c.spine, wrong = c.wrong,
-                    md5 = (type(md5) == "string" and md5 ~= "") and md5 or nil }
+                return Cloud.trusted({ uuid = c.uuid, gr = c.gr, spine = c.spine, wrong = c.wrong,
+                    md5 = (type(md5) == "string" and md5 ~= "") and md5 or nil }, sharedForPull())
             end
-            local titles, md5_of = nil, {}
-            for _i, b in ipairs(books) do if b.path then md5_of[b.path] = b.md5 end end
+            local titles = nil
             local function titlesHere()
                 if titles then return titles end
                 titles = {}
@@ -1761,15 +2419,17 @@ function Cloud.pull(books, on_done, handler, opts)
             local waiting, unresolved = 0, false
             local function lowNow()
                 if Mem.low(STOP_FREE_KB) then short = true; return true end
+                -- 1.4.89: likewise with another KOReader copy running.
+                if Mem.siblingForks and Mem.low(Mem.need(120 * 1024, 160 * 1024)) and Mem.siblingForks() > 0 then short = true; return true end
                 return false
             end
             collectgarbage("stop")
-            local api = dropboxApi()
-            if not api then out.error = "Aleph's Dropbox client did not load"; return end
+            local api = dropboxApi(server)
+            if not api then out.error = "Aleph's sync client did not load"; return end
             local token = kept_token
             local entries, lerr
             if token then
-                entries, lerr = api.listFolder(baseOf(server) .. "/" .. FOLDER, token, lowNow)
+                entries, lerr = api.listFolder(baseOf(server) .. "/" .. FOLDER, token, lowNow, Cloud.listingFile(server))
                 -- A kept token that no longer works (revoked, the clock off):
                 -- a new one, once.
                 -- 1.3.956: stopped for low memory: no new token, no second try.
@@ -1784,7 +2444,7 @@ function Cloud.pull(books, on_done, handler, opts)
                 token, why = tokenFor(api, server)
                 if not token then out.error = "no token: " .. tostring(why); return end
                 out.token, out.token_life = token, why
-                entries, lerr = api.listFolder(baseOf(server) .. "/" .. FOLDER, token, lowNow)
+                entries, lerr = api.listFolder(baseOf(server) .. "/" .. FOLDER, token, lowNow, Cloud.listingFile(server))
             end
             if not entries then
                 if lerr == "not_found" then out.empty = true; out.ok = true end -- nothing uploaded yet
@@ -1833,13 +2493,27 @@ function Cloud.pull(books, on_done, handler, opts)
                 local name = tostring(w.e.name)
                 local local_path = dir .. "/" .. name
                 local ready = true
+                -- 1.4.29: each path chosen is looked at again
+                -- with what is known now: one whose identity no longer carries
+                -- any of this file's keys (an id found shared since) is dropped.
+                local file_keys = {}
+                for k in (name:match("^([%w_%+]+)%.") or ""):gmatch("[^%+]+") do file_keys[k] = true end
+                local still = {}
                 for _j, p in ipairs(w.paths) do
-                    if not known(p, md5_of[p]) then ready = false; break end
+                    local id = known(p)
+                    if not id then ready = false; break end
+                    for _k, key in ipairs(matchKeys(id)) do
+                        if file_keys[key] then still[#still + 1] = p; break end
+                    end
                 end
-                if not ready then
+                if ready then w.paths = still end
+                if ready and #still == 0 then
+                    pcall(function() logger.info("Aleph: cloud: not taken, its id is carried by other books here too:", name) end)
+                elseif not ready then
                     waiting = waiting + 1
                 else
-                    local code = api.downloadFile(w.e.path_display, token, local_path)
+                    -- 1.4.87: a book's state is read up to SNAPSHOT_MAX.
+                    local code = api.downloadFile(w.e.path_display, token, local_path, SNAPSHOT_MAX)
                     if code == 200 then
                         out.files[#out.files + 1] = { name = name, modified = w.e.server_modified, paths = w.paths }
                     else
@@ -1854,7 +2528,7 @@ function Cloud.pull(books, on_done, handler, opts)
                 if lowNow() then break end
                 local e = unmatched[i]
                 local name = tostring(e.name)
-                if api.downloadFile(e.path_display, token, dir .. "/" .. name) == 200 then
+                if api.downloadFile(e.path_display, token, dir .. "/" .. name, SNAPSHOT_MAX) == 200 then
                     local f = { name = name, modified = e.server_modified, paths = {} }
                     out.files[#out.files + 1] = f
                     -- 1.3.48: matched by title and authors, checked by the
@@ -1928,6 +2602,10 @@ function Cloud.pull(books, on_done, handler, opts)
         os.remove(result .. ".ids")
         for path, c in pairs(type(part) == "table" and part or {}) do keepIdentity(path, c) end
         for path, c in pairs(r and type(r.idents) == "table" and r.idents or {}) do keepIdentity(path, c) end
+        -- 1.4.37: checksums the background process checked against the files.
+        for path, e in pairs(r and type(r.md5ok) == "table" and r.md5ok or {}) do
+            if type(e) == "table" then Cloud.keepCheckedMD5(path, e.s, e.m) end
+        end
         if r and r.short then
             logger.info("Aleph: cloud pull: memory getting short, details read of", r.short.read, "of", r.short.of,
                 "books, the rest another time")
@@ -2126,7 +2804,7 @@ local last_part = {} -- when each part last went by itself (1.3.77)
 function Cloud.syncAll(ui, on_done, opts)
     opts = opts or {}
     if not Cloud.enabled() then
-        if not opts.auto then toast(_("Aleph sync: choose a Dropbox folder first (Tools > Aleph sync).")) end
+        if not opts.auto then toast(_("Aleph sync: connect Dropbox or WebDAV first (Tools > Aleph sync).")) end
         return false
     end
     if running then
@@ -2136,6 +2814,8 @@ function Cloud.syncAll(ui, on_done, opts)
     end
     running = true
     if not opts.auto then last_auto = os.time() end
+    -- 1.4.6: books go through BookOrbit: only goals and statistics here.
+    local paused = Cloud.booksPaused()
     local unfinished = false -- 1.3.948
     local finished = false
     local function finish(ok, n)
@@ -2155,7 +2835,7 @@ function Cloud.syncAll(ui, on_done, opts)
         end
         try(function() require("aleph_sync_status").record("books", ok,
             (not ok) and "no connection, or short of memory" or nil) end) -- 1.3.951
-        if not opts.auto then
+        if not opts.auto and not paused then
             toast(ok and unfinished and T(_("Aleph sync: %1 book(s) updated. Some books are still to be checked: sync again later."), n)
                 or ok and (n > 0 and T(_("Aleph sync: %1 book(s) updated."), n) or _("Aleph sync: up to date."))
                 or _("Aleph sync did not finish (no connection, or the device is short of memory)."))
@@ -2177,7 +2857,7 @@ function Cloud.syncAll(ui, on_done, opts)
         -- this book is offered now (the pull above leaves an open book alone;
         -- a highlight deleted there stayed here, 24 Nov).
         local open_now = ui and ui.document and ui.document.file
-        if ok and type(open_now) == "string" and Cloud.rolling(open_now) then
+        if ok and not paused and type(open_now) == "string" and Cloud.rolling(open_now) then
             try(function() Cloud.lookOpen(ui, open_now) end)
         end
         if on_done then pcall(on_done, ok, n, unfinished) end
@@ -2212,6 +2892,7 @@ function Cloud.syncAll(ui, on_done, opts)
         if opts.auto and not (opts.parts or {}).books then finish(true, total); return end
         if not Cloud.pull(libraryBooks(), pulled, Cloud.applyHandler, { others = true, catch_up = not opts.auto }) then finish(false, total) end
     end
+    if paused then finish(true, 0); return true end
     local dirty = pendingPaths()
     -- 1.3.31: the book open now goes up too, with where you are in it this
     -- moment (it used to go up only when closed, so a Sync made while reading
@@ -2251,12 +2932,29 @@ end
 -- 1.3.48: a book's status or stars changed outside the reader (Home, the
 -- Library, a book's page): it goes up now when Wi-Fi is on, else with the
 -- next sync.
+-- 1.4.89 (crash.log 12 Dec 13:30: a push after every star tapped, five in
+-- three minutes): changes made close together go up together, STATUS_GAP
+-- seconds after the last one.
+Cloud.STATUS_GAP = 8
+local status_paths, status_task = {}, nil
 function Cloud.statusChanged(path)
     if not Cloud.enabled() or type(path) ~= "string" or not Cloud.rolling(path) or isOpen(path) then return end
     markDirty(path, true)
-    local online = false
-    pcall(function() online = require("ui/network/manager"):isConnected() and true or false end)
-    if online then Cloud.pushMany(nil, { path }) end
+    status_paths[path] = true
+    local UIManager = require("ui/uimanager")
+    if status_task then UIManager:unschedule(status_task) end
+    status_task = function()
+        status_task = nil
+        local list = {}
+        for p in pairs(status_paths) do list[#list + 1] = p end
+        status_paths = {}
+        if #list == 0 then return end
+        local online = false
+        pcall(function() online = require("ui/network/manager"):isConnected() and true or false end)
+        -- (offline: they stay marked, and go up when Wi-Fi comes on)
+        if online then Cloud.pushMany(nil, list) end
+    end
+    UIManager:scheduleIn(Cloud.STATUS_GAP, status_task)
 end
 
 -- Aleph modification, 2026-11-24 (1.3.43): the whole sync on its own, at
@@ -2298,7 +2996,11 @@ end
 -- each device), twenty at a time so that no step holds the screen.
 function Cloud.uploadAll(ui, on_done)
     if not Cloud.enabled() then
-        toast(_("Aleph sync: choose a Dropbox folder first (Tools > Aleph sync)."))
+        toast(_("Aleph sync: connect Dropbox or WebDAV first (Tools > Aleph sync)."))
+        return false
+    end
+    if Cloud.booksPaused() then -- 1.4.6
+        toast(_("Books sync with BookOrbit while BookOrbit sync is on (Settings > Library)."))
         return false
     end
     local paths = {}
@@ -2362,6 +3064,7 @@ function Cloud.onClose(ui)
     local md5 = ui.doc_settings and ui.doc_settings:readSetting("partial_md5_checksum")
     local function look()
         if isOpen(path) then return end
+        md5 = (type(md5) == "string" and md5 ~= "") and Cloud.fileMD5(path) or nil -- 1.4.37
         -- 1.3.43: the whole sync when it is due (it looks at this book too).
         if Cloud.autoSync(nil, "close") then return end
         if type(md5) == "string" and md5 ~= "" and require("aleph_sync_options").partOn("books") then
@@ -2385,6 +3088,7 @@ local lookFor
 -- (KOReader's list of an open book's annotations is never edited from
 -- outside).
 function Cloud.onOpen(ui)
+    if Cloud.booksPaused() then return end -- 1.4.6
     if not (ui and ui.document and Cloud.enabled()) then return end
     local path = ui.document.file
     if type(path) ~= "string" or not Cloud.rolling(path) then return end
@@ -2436,6 +3140,9 @@ lookFor = function(ui, path)
         if not (ui.document and ui.document.file == path) then return end
         local md5 = ui.doc_settings and ui.doc_settings:readSetting("partial_md5_checksum")
         if type(md5) ~= "string" or md5 == "" then return end
+        -- 1.4.37: the file's own checksum (checked once per version of the file).
+        md5 = Cloud.fileMD5(path)
+        if not md5 then logger.warn("Aleph: cloud look: this book's checksum could not be checked against its file, no look now:", path); return end
         Cloud.identity(path, md5) -- the OPF read now (once per file), not in the pull
         Cloud.pull({ { path = path, md5 = md5 } }, function(ok)
             if ok then looked[path] = true end
@@ -2523,7 +3230,10 @@ lookFor = function(ui, path)
 end
 
 -- 1.3.47: the open book's look, for Sync (syncAll) tapped while reading.
-function Cloud.lookOpen(ui, path) return lookFor(ui, path) end
+function Cloud.lookOpen(ui, path)
+    if Cloud.booksPaused() then return end -- 1.4.6
+    return lookFor(ui, path)
+end
 
 -- Aleph modification, 2026-11-24 (1.3.37): a book left open when the
 -- Kindle went to sleep was never sent (Dark Rise at 40% on the Colorsoft,
@@ -2563,7 +3273,7 @@ function Cloud.onNetworkConnected(ui)
             local dirty = State.readSetting("aleph_cloud_dirty")
             if type(dirty) == "table" and dirty[open] then table.insert(paths, 1, open) end
         end
-        if type(open) == "string" and Cloud.rolling(open) and not looked[open] then
+        if type(open) == "string" and Cloud.rolling(open) and not looked[open] and not Cloud.booksPaused() then
             lookFor(ui, open)
         end
         -- 1.3.43: the whole sync, when due (it sends what waits first).
@@ -2597,6 +3307,8 @@ end
 Cloud.access = {
     kept = keptToken, keep = keepToken, tokenFor = tokenFor, base = baseOf,
     folder = FOLDER, dir = tmpdir,
+    -- 1.4.84: the client for a server (Dropbox or WebDAV).
+    api = function(server) return Cloud.apiFor(server) end,
 }
 
 return Cloud

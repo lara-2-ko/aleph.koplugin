@@ -64,6 +64,39 @@ local function thumb(file)
     return ok and path or nil
 end
 
+-- 1.4.67: a Kindle book kindle.koplugin converted (its EPUB is named
+-- cc_<uuid>.epub): the Kindle book Aleph listed, for its title, author and
+-- cover; and a book of this device's library with a cover made already
+-- (when the file changed since, the cover above is not found by its name).
+local function kindleBook(file)
+    local uuid = type(file) == "string" and file:match("/cc_([%w%-]+)%.epub$")
+    if not uuid then return nil end
+    local ok, b = pcall(function()
+        local KL = package.loaded["aleph_kindle_library"]
+        return KL and KL.book("kd:" .. uuid)
+    end)
+    return ok and b or nil
+end
+Opening._kindleBook = kindleBook
+local function knownCover(file)
+    local lfs = require("libs/libkoreader-lfs")
+    local function ok(p) return type(p) == "string" and lfs.attributes(p, "mode") == "file" and p or nil end
+    local kb = kindleBook(file)
+    if kb then
+        local p = ok(kb.kindle and kb.kindle.thumb) or ok(kb.cover_path)
+        if p then return p end
+    end
+    local found
+    pcall(function()
+        local loc = require("aleph_local").shared()
+        for _i, b in ipairs(loc and loc.books or {}) do
+            if b.path == file then found = ok(b.cover_path); break end
+        end
+    end)
+    return found
+end
+Opening._knownCover = knownCover
+
 local Card = InputContainer:extend{
     name = "aleph_opening",
     file = nil,
@@ -74,12 +107,18 @@ function Card:init()
     BoardMetrics.refresh()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     local title, author = describe(self.file)
+    -- 1.4.67: a Kindle book's own title and author, the first time too.
+    local kb = kindleBook(self.file)
+    if kb then
+        if title == (self.file:match("([^/]+)$") or ""):gsub("%.[%w]+$", "") then title = kb.title or title end
+        if (not author or author == "") and kb.authors and #kb.authors > 0 then author = table.concat(kb.authors, ", ") end
+    end
     local w = math.min(px(420), sw - 2 * px(20))
     local pad = px(16)
     local cover_h = px(110)
     local cover_w = math.floor(cover_h * 2 / 3 + 0.5)
     local text_w = w - 2 * pad - cover_w - px(16)
-    local path = thumb(self.file)
+    local path = thumb(self.file) or knownCover(self.file)
     local cover = BoardUI.cover({ title = title }, cover_w, cover_h, { path = path, border = math.max(1, px(1)), border_col = INK.g6, valign = "top" })
     local items = {
         BoardUI.text(_("Opening"), { s = 12, b = true, col = INK.g4, w = text_w }),

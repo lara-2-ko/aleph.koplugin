@@ -56,8 +56,41 @@ local WHY = {
     -- 1.3.32: the background read was stopped by the system.
     killed = function() return require("aleph_cweb").label(_("Calibre-Web could not be read: the e-reader ran short of memory. Restart KOReader, then check Calibre-Web again.")) end,
 }
+-- 1.4.4: a word in place of an answer is the connection's own error, not the
+-- server's. "closed" (and a secure connection's "wrong version number" or
+-- "unknown protocol"): something at that address hung up without answering,
+-- most often http and https mixed up or another program's port; "refused",
+-- "timeout", no route or no such name: nothing could be reached. Before, both
+-- read "Calibre-Web answered with an error (closed)", which it had not.
+local function connectionWhy(code)
+    if type(code) ~= "string" then return nil end
+    local c = code:lower()
+    if c == "closed" or c:find("wrong version number", 1, true) or c:find("unknown protocol", 1, true)
+            or c:find("handshake", 1, true) or c:find("connection reset", 1, true) then
+        return "dropped"
+    end
+    if c:find("refused", 1, true) or c:find("timeout", 1, true) or c:find("timed out", 1, true)
+            or c:find("no route", 1, true) or c:find("unreachable", 1, true) or c:find("host not found", 1, true)
+            or c:find("name or service", 1, true) or c:find("not known", 1, true) then
+        return "network"
+    end
+    return nil
+end
+Page.connectionWhy = connectionWhy
+
 local function whyText(why, code)
-    if why == "server" and code then return T(require("aleph_cweb").label(_("Calibre-Web answered with an error (%1). Try again in a moment.")), tostring(code)) end
+    if why == "server" and code then
+        local conn = connectionWhy(code)
+        if conn == "dropped" then
+            local CW = require("aleph_cweb")
+            if CW.bookorbit() then
+                return _("The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port.")
+            end
+            return _("The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port (Calibre-Web: 8083).")
+        end
+        if conn == "network" then return WHY.network() end
+        return T(require("aleph_cweb").label(_("Calibre-Web answered with an error (%1). Try again in a moment.")), tostring(code))
+    end
     return (WHY[why] or WHY.network)()
 end
 

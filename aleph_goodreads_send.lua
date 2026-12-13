@@ -212,9 +212,16 @@ function Send.send(gr, Api, book, link, payload)
         result = backend:_add_to_shelf(id, "read", "")
         -- Not for a book on Currently Reading: its session (with the start
         -- date) is finished by Goodreads itself, and another one is a duplicate.
-        if result and result.ok and state and state.shelf ~= "currently-reading" then
+        -- 1.4.62: Goodreads' new page: the day goes on the reading Goodreads
+        -- has (made now, or the Currently Reading one), never a new one.
+        if result and result.ok and state and (state.shelf ~= "currently-reading" or state.page) then
             local when = payload.date or os.date("*t")
-            try(function() backend:set_date_finished(id, when) end)
+            try(function()
+                local d = backend:set_date_finished(id, when, { replace_today = state.shelf == "currently-reading" })
+                if d and not d.ok then
+                    require("logger").warn("Aleph: Goodreads: the finished day was not sent:", tostring(d.error_text))
+                end
+            end)
         end
     else
         result = Api:set_status(id, payload.code, nil, nil, payload.shelf)

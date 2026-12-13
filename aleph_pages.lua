@@ -115,10 +115,10 @@ function Pages.epubOpf(path)
             return type(size) == "number" and size >= 0 and size <= Pages.MAX_OPF_BYTES
         end
         if not arc:open(path) then return nil end
-        local container = small("META-INF/container.xml") and arc:extractToMemory("META-INF/container.xml")
+        local container = small("META-INF/container.xml") and require("aleph_zip_read").extract(arc, "META-INF/container.xml")
         local opf_path = container and container:match('full%-path%s*=%s*"([^"]+)"')
         local opf
-        if opf_path and small(opf_path) then opf = arc:extractToMemory(opf_path) end
+        if opf_path and small(opf_path) then opf = require("aleph_zip_read").extract(arc, opf_path) end
         if not opf then
             -- No container: the first .opf in the archive.
             for entry in arc:iterate() do

@@ -77,6 +77,10 @@ function ListData.letterOf(str)
     return "#"
 end
 
+-- 1.4.19: a series' name without its article, for sorting (aleph_articles.lua).
+ListData.withoutArticle = require("aleph_articles").withoutArticle
+ListData.sortName = require("aleph_articles").sortName
+
 -- "A", "A – C".
 function ListData.letterRange(letters)
     if not letters or #letters == 0 then return nil end

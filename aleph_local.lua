@@ -32,6 +32,12 @@ local function sortByKey(list, key, tie)
 end
 Local.sortByKey = sortByKey
 local function lowerTitle(e) return e.title:lower() end
+
+-- 1.4.19: series sort without their article ("The Expanse" under E), unless
+-- turned off (Settings > Library > Series).
+function Local.seriesArticlesIgnored(settings)
+    return not (type(settings) == "table" and settings.series_ignore_articles == false)
+end
 local function lowerName(e) return e.name:lower() end
 local function names(value)
     if type(value) == "table" then return value end
@@ -100,7 +106,7 @@ function Local.new(settings, ui)
     -- not be made once is tried again the next time KOReader starts.
     for _i, b in ipairs(books) do b.cover_checked = nil end
     shared = setmetatable({settings = settings, ui = ui, cache = cache,
-        books = books, errors = {}, revision = 0}, Local)
+        books = books, errors = {}, revision = 0, shape = 0}, Local)
     return shared
 end
 
@@ -120,6 +126,66 @@ end
 function Local:touch()
     self._group_cache = nil
     self.revision = (self.revision or 0) + 1
+    -- 1.4.89: and the shape (which books, where): what is made from the books
+    -- themselves (Calibre-Web's matched library) is made again only then.
+    self.shape = (self.shape or 0) + 1
+end
+
+-- 1.4.101: books hidden from the library and Home (the book page's menu:
+-- Hide from library and Home). Kept by file path in Aleph's settings
+-- (settings.hidden_books[path] = true). A hidden book is left out of every
+-- list of books (Local:query, unless params.hidden is "include" or "only";
+-- Authors, Series and Genres; Home's shelves, Continue reading, Discover, Up
+-- next, Highlight of the day) but still counts where reading is counted
+-- (Reading goal, statistics widgets) and is synced as before. Menu > Hidden
+-- books lists them, to show them again.
+function Local:hiddenSet()
+    local h = type(self.settings) == "table" and self.settings.hidden_books
+    return type(h) == "table" and next(h) ~= nil and h or nil
+end
+function Local:isHidden(b)
+    local h = self:hiddenSet()
+    return (h and type(b) == "table" and b.path and h[b.path]) and true or false
+end
+-- Hidden books still on this device.
+function Local:hiddenCount()
+    local h = self:hiddenSet()
+    if not h then return 0 end
+    local n = 0
+    for _i, b in ipairs(self.books or {}) do if b.path and h[b.path] then n = n + 1 end end
+    return n
+end
+-- The books of `list` that are not hidden (the same list when none is).
+function Local:visible(list)
+    local h = self:hiddenSet()
+    if not h or type(list) ~= "table" then return list end
+    local out = {}
+    for _i, b in ipairs(list) do if not (type(b) == "table" and b.path and h[b.path]) then out[#out + 1] = b end end
+    return out
+end
+function Local:setHidden(b, on)
+    if not (type(b) == "table" and b.path and type(self.settings) == "table") then return false end
+    local h = type(self.settings.hidden_books) == "table" and self.settings.hidden_books or {}
+    h[b.path] = on and true or nil
+    self.settings.hidden_books = next(h) ~= nil and h or nil
+    if G_reader_settings then pcall(function() G_reader_settings:saveSetting("aleph", self.settings) end) end
+    self._discover_keep = nil
+    self:touchState(nil)
+    return true
+end
+
+-- 1.4.89 (crash.log 12 Dec 13:30: each star or status rebuilt Calibre-Web's
+-- library of 8,292 books, 2-3 s each): a book's state changed (stars,
+-- status, place), not which books there are. The revision moves (Home's
+-- lookups), the shape does not; Calibre-Web's entry of the book, if any, is
+-- brought up to date in place.
+function Local:touchState(book)
+    self._group_cache = nil
+    self.revision = (self.revision or 0) + 1
+    if book then
+        local CL = package.loaded["aleph_cweb_library"]
+        if CL and CL.localChanged then pcall(CL.localChanged, book) end
+    end
 end
 
 -- The index file. Writing it means writing every book again, so a change
@@ -527,6 +593,9 @@ Local.sameBook = sameBook
 -- 1.3.933: those whose title names another book than the file name does (the
 -- title of a file since replaced) are read once more too.
 local PROPS_VERSION = 3
+-- 1.4.80: highlights keep their colour (for Highlight of the day's colours):
+-- a book with highlights kept from before is read again once.
+local HL_VERSION = 2
 
 local function otherTitle(path, title, authors)
     if type(authors) == "table" then authors = table.concat(authors, "\n") end
@@ -557,7 +626,8 @@ function Local:readBook(path, attr, history, old)
     local stale = epub and old ~= nil and (
         ((old.dv or 1) < 2 and (blank((old.props or {}).description) or blank((old.props or {}).keywords)))
         or ((old.dv or 1) < PROPS_VERSION and otherTitle(path, old.title, old.authors)))
-    if not stale and stamp and old and old.sidecar == stamp and old.modified == attr.modification and old.size == attr.size then
+    local hl_old = old ~= nil and type(old.highlights) == "table" and #old.highlights > 0 and (old.hv or 1) < HL_VERSION
+    if not stale and not hl_old and stamp and old and old.sidecar == stamp and old.modified == attr.modification and old.size == attr.size then
         old.last_open = history[path] or 0
         old.lastReadAt = iso(history[path])
         -- Entries from before the page count and release year were kept:
@@ -645,7 +715,7 @@ function Local:readBook(path, attr, history, old)
         finishedOn = (status == "read" and summary.modified) or (mark == "rereading" and summary.aleph_finished) or nil,
         format = (path:match("%.([^%.]+)$") or ""):upper(),
         md5 = ds:readSetting("partial_md5_checksum"), highlights = {}, sidecar = stamp,
-        dv = PROPS_VERSION, _refreshed = stale or nil }
+        dv = PROPS_VERSION, hv = HL_VERSION, _refreshed = stale or nil }
     local koreader_pages = tonumber(ds:readSetting("doc_pages"))
     if cached and old.opf ~= nil then book.opf = old.opf end
     Local.fillOpf(book, path, koreader_pages, self:extraFilters())
@@ -656,7 +726,8 @@ function Local:readBook(path, attr, history, old)
     for _i, a in ipairs(ds:readSetting("annotations", {})) do
         if a.pos0 and a.text and a.text ~= "" then
             book.highlights[#book.highlights+1] = {text = a.text, note = a.note, bookId = path,
-                bookTitle = book.title, chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime}
+                bookTitle = book.title, chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime,
+                color = a.color}
         end
     end
     if #book.highlights == 0 then
@@ -664,7 +735,7 @@ function Local:readBook(path, attr, history, old)
             for _i, a in pairs(page) do
                 if type(a) == "table" and a.text then
                     book.highlights[#book.highlights+1] = {text = a.text, note = a.note, bookId = path, bookTitle = book.title,
-                        chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime}
+                        chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime, color = a.color}
                 end
             end
         end
@@ -801,6 +872,11 @@ function Local:scanCoroutine()
         collectgarbage()
         pcall(function() require("aleph_mem").markEnd("library scan") end)
         pcall(function() require("logger").info("Aleph: library scan done:", #result, "books;", require("aleph_mem").describe()) end)
+        -- 1.4.42: thumbnails no book here uses any more, once a day.
+        if #self.errors == 0 and #result > 0 and os.time() - (self.thumbs_pruned_at or 0) >= Local.PRUNE_EVERY then
+            self.thumbs_pruned_at = os.time()
+            pcall(Local.pruneThumbs, result)
+        end
         self.root_stamp = rootStamp(self.settings.library_roots)
         if not changed and #self.errors == 0 then
             -- Same books, same state: the index stands (already sorted) and
@@ -875,7 +951,7 @@ function Local.refreshClosing(ui)
                 { rating = book.rating, finishedOn = book.finishedOn }) end)
         end
     end
-    lib:touch()
+    lib:touchState(lib.books[index])
     lib:markDirty()
     return true
 end
@@ -935,6 +1011,21 @@ function Local:collectionList()
 end
 
 -- The set of collection names a book is in.
+-- 1.4.72: every path in KOReader's collections and the collections it is
+-- in ({ [path] = { [name] = true } }), made in one pass, for callers that
+-- look up many books at once (one collectionsOf
+-- a book walked every collection again).
+function Local:collectionIndex()
+    local index = {}
+    for name in pairs(readCollections()) do
+        for path in pairs(collectionPaths(name)) do
+            index[path] = index[path] or {}
+            index[path][name] = true
+        end
+    end
+    return index
+end
+
 function Local:collectionsOf(book)
     local out = {}
     for name in pairs(readCollections()) do
@@ -1057,11 +1148,16 @@ function Local:query(params)
     local q = tostring(params.search or ""):lower()
     local members = params.collection and collectionPaths(params.collection) or nil
     local status = params.read_status or params.readStatus
+    -- 1.4.101: hidden books left out, unless asked for.
+    local hidden, show_hidden = self:hiddenSet(), params.hidden
+    if show_hidden == "only" and not hidden then return {} end
     -- The cheap tests first; the joined and lower-cased text only for a search
     -- or an author filter, and the search text kept per book between queries
     -- (not in the index file).
     for _i, b in ipairs(self.books) do
-        local match = (not params.ids or params.ids[b.id])
+        local is_hidden = hidden and b.path and hidden[b.path] and true or false
+        local match = (not hidden or show_hidden == "include" or (show_hidden == "only") == is_hidden)
+            and (not params.ids or params.ids[b.id])
             and (not members or members[b.path])
             and (not status or status == "all" or b.readStatus == status)
             and (not params.series or b.series == params.series)
@@ -1075,6 +1171,7 @@ function Local:query(params)
         if match then out[#out+1] = b end
     end
     local sort = params.sort or "title"
+    local no_articles = sort == "series" and Local.seriesArticlesIgnored(self.settings)
     local descending = DESCENDING[sort] or false
     if params.order == "desc" then descending = true elseif params.order == "asc" then descending = false end
     local function key(b)
@@ -1082,15 +1179,17 @@ function Local:query(params)
         elseif sort == "last_read" or sort == "recently_read" then return b.last_open
         elseif sort == "progress" then return b.progressPercentage
         elseif sort == "published" then return tonumber(b.year) or 0
-        elseif sort == "author" then return table.concat(b.authors or {}, ", "):lower() .. "\1" .. b.title:lower()
+        elseif sort == "author" then return table.concat(b.authors or {}, ", "):lower() .. "\1" .. Local.withinAuthor(b)
         elseif sort == "author_last" then
             -- By the first author's surname ("Le Guin", "King"), then the
             -- whole name, then the title.
             local first = b.authors and b.authors[1] or ""
-            return (Local.surnameOf(first) .. " " .. first):lower() .. "\1" .. b.title:lower()
+            return (Local.surnameOf(first) .. " " .. first):lower() .. "\1" .. Local.withinAuthor(b)
         elseif sort == "series" then
             -- By series, then volume; books outside a series come last.
-            return (b.series and b.series:lower() or "\255") .. "\1" .. string.format("%09.2f", b.seriesIndex or 0) .. "\1" .. b.title:lower()
+            -- 1.4.19: the series without its article, like the Series list.
+            local s = b.series and (no_articles and require("aleph_articles").sortName(b.series) or b.series:lower()) or "\255"
+            return s .. "\1" .. string.format("%09.2f", b.seriesIndex or 0) .. "\1" .. b.title:lower()
         end
         return b.title:lower()
     end
@@ -1115,6 +1214,17 @@ end
 -- read, a few books to show as covers, and for a series who wrote it and the
 -- state of each book in order. `sort` is "name", "name_desc" or "books". The
 -- lists are built once per index and kept until the books change.
+-- 1.4.1: inside one author, the books of a series stay together and in volume
+-- order (by series name, then number); a book outside a series sorts by its
+-- title among them. The title decides between equal numbers.
+function Local.withinAuthor(b)
+    local title = b.title:lower()
+    if b.series and b.series ~= "" then
+        return b.series:lower() .. "\1" .. string.format("%09.2f", tonumber(b.seriesIndex) or 0) .. "\1" .. title
+    end
+    return title .. "\1" .. string.format("%09.2f", 0) .. "\1" .. title
+end
+
 -- An author's surname, for sorting by last name: "Collins, Suzanne" and
 -- "Suzanne Collins" both give "Collins"; "Martin Luther King Jr." gives
 -- "King", "Ursula K. Le Guin" "Le Guin". A single name is its own surname.
@@ -1150,13 +1260,19 @@ function Local:groupEntries(kind, sort)
     local by_name = cache[kind .. ":*"]
     if not by_name then
         local map, list = {}, {}
-        for _i, b in ipairs(self.books) do
+        for _i, b in ipairs(self:visible(self.books)) do
             local names = kind == "authors" and b.authors or { b.series }
             for _i, name in ipairs(names) do
                 if name and name ~= "" then
                     local e = map[name]
                     if not e then
                         e = { title = name, books = {}, letter = ListData.letterOf(name) }
+                        -- 1.4.19: a series under the letter after its article.
+                        if kind == "series" and Local.seriesArticlesIgnored(self.settings) then
+                            local Articles = require("aleph_articles")
+                            e.sort_key = Articles.sortName(name)
+                            e.letter = ListData.letterOf(Articles.withoutArticle(name))
+                        end
                         if kind == "authors" then
                             local last = Local.surnameOf(name)
                             e.last_letter = ListData.letterOf(last)
@@ -1209,7 +1325,7 @@ function Local:groupEntries(kind, sort)
                 e.seriesName = best
             end
         end
-        sortByKey(list, lowerTitle)
+        sortByKey(list, function(e) return e.sort_key or e.title:lower() end, lowerTitle)
         cache[kind .. ":*"] = list
         by_name = list
     end
@@ -1233,7 +1349,7 @@ end
 
 function Local:groups(kind)
     local counts, result = {}, {}
-    for _i, b in ipairs(self.books) do
+    for _i, b in ipairs(self:visible(self.books)) do
         for _i, name in ipairs(kind == "authors" and b.authors or {b.series}) do
             if name and name ~= "" then counts[name] = (counts[name] or 0) + 1 end
         end
@@ -1270,7 +1386,7 @@ function Local:saveSummary(book, change)
     end
     -- The file browser keeps a copy of each book's status.
     try(function() require("ui/widget/booklist").setBookInfoCacheProperty(book.path, "status", summary.status) end)
-    self:touch()
+    self:touchState()
     -- 1.3.48: Aleph sync sends it (finished, the stars, the date) to the other e-reader.
     if not open and G_reader_settings and G_reader_settings:readSetting("aleph_cloud_server") then
         try(function() require("aleph_cloud_sync").statusChanged(book.path) end)
@@ -1303,6 +1419,7 @@ function Local:setRating(book, rating)
     end)
     if saved == false then return false end
     book.rating = rating
+    self:touchState(book)
     -- Aleph modification, 2026-11-18: the stars of a Read book, to Goodreads.
     if rating then try(function() require("aleph_gr").ratingChanged(book.path, rating) end) end
 end
@@ -1323,18 +1440,28 @@ function Local:setStatus(book, chosen, opts)
     -- A book read again keeps the day it was first finished, so that it still
     -- counts for that year.
     local finished_before = mark == "rereading" and book.finishedOn or nil
+    local again
     local summary, saved = self:saveSummary(book, function(summary)
         if mark == "rereading" and summary.status == "complete" then finished_before = summary.modified end
+        -- 1.4.56: a book being read again, now Finished: it keeps its first
+        -- finished day, and today is kept as a read again (below).
+        local first = status == "read" and summary.aleph_status == "rereading"
+            and type(summary.aleph_finished) == "string" and summary.aleph_finished or nil
         summary.status = STATUS_IN_SIDECAR[status]
         summary.aleph_status = mark
         summary.aleph_finished = finished_before
-        if status == "read" then summary.modified = os.date("%Y-%m-%d") end
+        if status == "read" then
+            summary.modified = first or os.date("%Y-%m-%d")
+            again = first and os.date("%Y-%m-%d") or nil
+        end
     end)
     if saved == false then return false end
+    if again then try(function() require("aleph_finished_log").addReread(book, again) end) end
     local was = book.readStatus
     book.readStatus = status
     book.mark = mark
     book.finishedOn = (status == "read" and summary.modified) or finished_before or nil
+    self:touchState(book)
     try(require("aleph_finished_log").update, book)
     -- Aleph modification, 2026-11-18: a square of the Book bingo card.
     if status == "read" and was ~= "read" then
@@ -1354,7 +1481,7 @@ function Local:similar(book, limit)
     local mine, scored = {}, {}
     for _i, g in ipairs(book.genres or {}) do mine[g:lower()] = true end
     if next(mine) == nil then return {} end
-    for _i, b in ipairs(self.books) do
+    for _i, b in ipairs(self:visible(self.books)) do
         if b.id ~= book.id and not (book.series and b.series == book.series) then
             local score = 0
             for _i, g in ipairs(b.genres or {}) do
@@ -1448,7 +1575,7 @@ end
 
 function Local:genres()
     local counts, names, result = {}, {}, {}
-    for _i, b in ipairs(self.books) do
+    for _i, b in ipairs(self:visible(self.books)) do
         for _i, g in ipairs(b.genres or {}) do
             local key = g:lower()
             counts[key] = (counts[key] or 0) + 1
@@ -1726,16 +1853,20 @@ function Local:dashboardLists()
     local others_v = Local.othersVersion()
     local lists = cache.dashboard
     if lists and lists.sig == sig and lists.others_v == others_v then return lists end
-    local reading = self:withOtherDevices(self:query{read_status = "reading", sort = "last_read"})
+    -- 1.4.101: reading and finished with hidden books (the goal and the
+    -- statistics count them); *_shown without, for what Home shows.
+    local reading = self:withOtherDevices(self:query{read_status = "reading", sort = "last_read", hidden = "include"})
     local highlights = {}
-    for _i, b in ipairs(self.books) do
+    for _i, b in ipairs(self:visible(self.books)) do
         for _i, h in ipairs(b.highlights or {}) do highlights[#highlights+1] = h end
     end
-    local next_books = Local.upNext(self.books)
+    local next_books = self:visible(Local.upNext(self.books))
+    local finished = self:query{read_status = "read", sort = "last_read", hidden = "include"}
     lists = {
         sig = sig, others_v = others_v, reading = reading,
+        reading_shown = self:visible(reading), finished_shown = self:visible(finished),
         unread = self:query{read_status = "unread"},
-        finished = self:query{read_status = "read", sort = "last_read"},
+        finished = finished,
         recent = self:query{sort = "recently_added"},
         highlights = highlights, next_books = next_books,
         authors = self:groups("authors"), series = self:groups("series"),
@@ -1774,10 +1905,39 @@ function Local:finishedElsewhere(done)
         local tk = titleOf(b)
         if tk then titles[tk] = true end
     end
+    -- 1.4.23: an entry the other e-reader sent without a title (a book never
+    -- opened there) takes it from the same book here, found by its MD5.
+    local by_md5
+    local function named(e)
+        if e.title or not e.md5 then return e end
+        if not by_md5 then
+            by_md5 = {}
+            for _i, b in ipairs(self.books or {}) do if b.md5 then by_md5[b.md5] = b end end
+        end
+        local b = by_md5[e.md5]
+        if not b then return e end
+        local copy = {}
+        for k, v in pairs(e) do copy[k] = v end
+        copy.title = b.title
+        copy.authors = type(b.authors) == "table" and table.concat(b.authors, "\n") or b.authors
+        return copy
+    end
     local out = {}
-    for _k, e in pairs(others) do
+    local untitled = 0
+    for _k, e0 in pairs(others) do
+        local e = type(e0) == "table" and named(e0) or e0
+        -- 1.4.24: still without a title (no book here has its MD5) is an old
+        -- report of a file the other e-reader no longer has in that form
+        -- (updated, downloaded again, renamed; or from before that e-reader's
+        -- Aleph had a new identity): 1.4.23 and newer send every book with
+        -- its title, so a real book finished there has one. Neither listed
+        -- nor counted: it duplicated a book already counted.
+        if type(e) == "table" and not e.title and e.status == "complete" then
+            untitled = untitled + 1
+            e = nil
+        end
         if type(e) == "table" and e.status == "complete" and type(e.done) == "string" and e.done:sub(1, 4) == year
-                and not counted[e] then
+                and not counted[e0] then
             local tk = e.title and Cloud.titleKey(e.title, e.authors) or nil
             if not (tk and titles[tk]) then
                 if tk then titles[tk] = true end
@@ -1794,6 +1954,7 @@ function Local:finishedElsewhere(done)
             local names = {}
             for i = 1, math.min(15, #out) do names[#names + 1] = tostring(out[i].title) .. " (" .. tostring(out[i].done) .. ")" end
             require("logger").info("Aleph: finished this year:", #done, "here +", #out, "finished only on the other e-reader, as the goal counts",
+                untitled > 0 and ("(" .. untitled .. " old reports without a title left out)") or "",
                 #done + #out, #out > 0 and (": " .. table.concat(names, "; ")) or "")
         end
     end)
@@ -1826,32 +1987,142 @@ end
 -- The Shuffle button: the next dashboard picks again.
 function Local:reshuffleDiscover() self._discover_keep = nil end
 
-function Local:dashboard()
-    local lists = self:dashboardLists()
-    local reading, unread, finished = lists.reading, lists.unread, lists.finished
-    local highlights = lists.highlights
-    local year, done = os.date("%Y"), {}
-    for _i, b in ipairs(finished) do
-        if type(b.finishedOn) == "string" and b.finishedOn:sub(1,4) == year then done[#done+1] = b end
+-- The books finished in `year` ("YYYY"): on the device (and those finished
+-- and being read again), off it since (aleph_finished_log.lua), and what the
+-- other e-reader finished that is not among them. 1.4.18: books in a folder
+-- left out are not among them; `counted` and `elsewhere_counted` leave out
+-- the books marked not to count (the goal's count).
+function Local:yearFinished(year, lists)
+    lists = lists or self:dashboardLists()
+    local Log = require("aleph_finished_log")
+    local done = {}
+    local function add(b)
+        if type(b.finishedOn) == "string" and b.finishedOn:sub(1, 4) == year and not Log.skipped(b.path) then done[#done + 1] = b end
     end
+    for _i, b in ipairs(lists.finished) do add(b) end
     -- 1.3.951: finished this year and being read again.
-    for _i, b in ipairs(reading) do
-        if b.mark == "rereading" and type(b.finishedOn) == "string" and b.finishedOn:sub(1,4) == year then done[#done+1] = b end
+    for _i, b in ipairs(lists.reading) do
+        if b.mark == "rereading" then add(b) end
     end
     -- Books finished this year and deleted since still count
     -- (aleph_finished_log.lua).
-    local ok_log, removed = pcall(function() return require("aleph_finished_log").removed(self.books) end)
+    local ok_log, removed = pcall(function() return Log.removed(self.books) end)
+    -- 1.4.21: a read again of a book still here is that book (its page, its
+    -- cover), on the day of that read.
+    local by_path
+    -- 1.4.22: an entry kept for a book "no longer here" that is here after
+    -- all, under another fingerprint (the file updated from Calibre or
+    -- Calibre-Web, downloaded again, renamed or moved: a new partial MD5):
+    -- found by title and author. Counted once: left out when that book
+    -- already counts this year, else shown as the device's book on the
+    -- entry's day.
+    local here_paths = {}
+    for _i, b in ipairs(done) do if b.path then here_paths[b.path] = true end end
+    local idx
+    local function onDevice(b)
+        if b.reread or b.source == "manual" then return nil end
+        local found
+        try(function()
+            local Import = require("aleph_goodreads_import")
+            idx = idx or Import.index(self.books)
+            found = Import.find(idx, b)
+        end)
+        return found
+    end
     for _i, b in ipairs(ok_log and removed or {}) do
-        if b.finishedOn:sub(1,4) == year then done[#done+1] = b end
+        local same = onDevice(b)
+        if same and same.path and here_paths[same.path] then
+            b = nil -- already counted, as itself
+        elseif same then
+            local copy = {}
+            for k, v in pairs(same) do copy[k] = v end
+            copy.finishedOn, copy.key, copy.record_entry = b.finishedOn, b.key, true
+            if type(copy.finishedOn) == "string" and copy.finishedOn:sub(1, 4) == year and copy.path then here_paths[copy.path] = true end
+            b = copy
+        end
+        if b and b.reread and b.path then
+            if not by_path then
+                by_path = {}
+                for _j, lb in ipairs(self.books or {}) do if lb.path then by_path[lb.path] = lb end end
+            end
+            local here = by_path[b.path]
+            if here then
+                local copy = {}
+                for k, v in pairs(here) do copy[k] = v end
+                copy.finishedOn, copy.key, copy.source, copy.reread = b.finishedOn, b.key, "reread", true
+                b = copy
+            end
+        end
+        if b then add(b) end
     end
     -- 1.3.58: and what the other e-reader finished that is not counted here.
     local ok_el, elsewhere = pcall(function() return self:finishedElsewhere(done) end)
     elsewhere = ok_el and elsewhere or {}
+    local counted, elsewhere_counted = {}, {}
+    for _i, b in ipairs(done) do if Log.counts(Log.goalKey(b)) then counted[#counted + 1] = b end end
+    for _i, e in ipairs(elsewhere) do
+        if Log.counts(e.md5 and ("md5:" .. e.md5) or nil) then elsewhere_counted[#elsewhere_counted + 1] = e end
+    end
+    return { done = done, elsewhere = elsewhere, counted = counted, elsewhere_counted = elsewhere_counted }
+end
+
+-- 1.4.18: a finished book's day, changed by hand (the Reading goal page).
+-- Written into the book's own settings (KOReader's summary, where the
+-- finished day is kept and read back at every scan), so it stays, and
+-- Aleph sync takes it to the other e-reader. A book being read again keeps
+-- its first finished day beside the status (summary.aleph_finished).
+function Local:setFinishedDay(book, day)
+    if not tostring(day or ""):match("^%d%d%d%d%-%d%d%-%d%d$") then return false end
+    local summary, saved = self:saveSummary(book, function(summary)
+        if summary.status == "complete" then summary.modified = day
+        elseif summary.aleph_finished then summary.aleph_finished = day end
+    end)
+    if saved == false then return false end
+    book.finishedOn = (summary.status == "complete" and summary.modified) or summary.aleph_finished or book.finishedOn
+    if self.touchState then self:touchState(book) end -- (1.4.90: Calibre-Web's entry too)
+    try(require("aleph_finished_log").update, book)
+    return true
+end
+
+-- 1.4.80: Highlight of the day from the colours chosen in Settings > Home
+-- (a list of KOReader colour ids; none chosen: every colour). A highlight
+-- without a colour is KOReader's gray. One a day, the same all day.
+function Local.highlightColour(h)
+    local c = type(h) == "table" and h.color
+    return (type(c) == "string" and c ~= "") and c:lower() or "gray"
+end
+
+function Local.highlightOfTheDay(highlights, colours, day)
+    local pool = highlights or {}
+    if type(colours) == "table" and #colours > 0 then
+        local want = {}
+        for _i, c in ipairs(colours) do want[tostring(c):lower()] = true end
+        pool = {}
+        for _i, h in ipairs(highlights or {}) do
+            if want[Local.highlightColour(h)] then pool[#pool + 1] = h end
+        end
+    end
+    if #pool == 0 then return nil end
+    return pool[((tonumber(day) or 1) - 1) % #pool + 1]
+end
+
+function Local:dashboard()
+    local lists = self:dashboardLists()
+    local reading, unread, finished = lists.reading, lists.unread, lists.finished
+    local highlights = lists.highlights
+    local year = os.date("%Y")
+    local yf = self:yearFinished(year, lists)
+    local done = yf.done
+    -- 1.4.18: the goal counts only the books not marked "don't count".
+    local counted, elsewhere = yf.counted, yf.elsewhere_counted
     -- Discover: unread books, and in a series only the next one to read.
     -- 1.3.70: shuffled when Home opens and when Shuffle is tapped, not on
     -- every refresh: each refresh showed other books, whose covers then had to
     -- be made and drawn (Home rebuilt again as each batch arrived).
-    local random = self:keepDiscoverOrder(Local.discoverable(self.books))
+    local random = self:keepDiscoverOrder(self:visible(Local.discoverable(self.books)))
+    local reading_shown = lists.reading_shown or reading
+    local finished_shown = lists.finished_shown or finished
+    local done_shown = self:visible(done)
     local next_books = lists.next_books
     local daily = require("aleph_stats_reader").getDailySeconds(0) or {}
     local dates, longest, run, prev = {}, 0, 0, nil
@@ -1871,15 +2142,15 @@ function Local:dashboard()
     local authors, series = lists.authors, lists.series
     local function labels(groups) local a = {}; for _i, g in ipairs(groups) do a[#a+1]=g.name end; return a end
     return {displayName = self.settings.display_name, generatedAt = iso(os.time()),
-        totalBooks = #self.books, continueReading = reading, discover = random,
-        finishedThisYear = done, readingGoal = {year=tonumber(year), goalBooks=self.settings.year_goal or 12, completedBooks=#done + #elsewhere,
+        totalBooks = #self.books - self:hiddenCount(), continueReading = reading_shown, discover = random,
+        finishedThisYear = done, finishedThisYearShown = done_shown, readingGoal = {year=tonumber(year), goalBooks=self.settings.year_goal or 12, completedBooks=#counted + #elsewhere,
             -- Aleph modification, 2026-11-18: the day's, week's and month's
             -- goals (Settings > Profile; 0 is off) and this month's books.
             dayMinutes = Local.goalSetting(self.settings, "day_goal"), dayPages = Local.goalSetting(self.settings, "pages_goal"), weekDays = Local.goalSetting(self.settings, "week_goal"),
             monthBooks = Local.goalSetting(self.settings, "month_goal"),
             monthDone = (function()
                 local month, n = os.date("%Y-%m"), 0
-                for _i, b in ipairs(done) do if b.finishedOn:sub(1, 7) == month then n = n + 1 end end
+                for _i, b in ipairs(counted) do if b.finishedOn:sub(1, 7) == month then n = n + 1 end end
                 for _i, e in ipairs(elsewhere) do if tostring(e.done):sub(1, 7) == month then n = n + 1 end end
                 return n
             end)()},
@@ -1889,8 +2160,8 @@ function Local:dashboard()
         -- And for Monthly challenge, Year projection and Diversity score
         -- (aleph_more_stats.lua): the books themselves, not copied.
         finishedBooks = finished, readingBooks = reading, libraryGenres = #self:genres(),
-        highlightOfTheDay = #highlights > 0 and highlights[(tonumber(os.date("%j"))-1) % #highlights+1] or nil,
-        browseCounts = {authors=#authors,series=#series,inProgress=#reading,read=#finished,libraries=#(self.settings.library_roots or {}),
+        highlightOfTheDay = Local.highlightOfTheDay(highlights, self.settings and self.settings.hotd_colours, tonumber(os.date("%j"))),
+        browseCounts = {authors=#authors,series=#series,inProgress=#reading_shown,read=#finished_shown,libraries=#(self.settings.library_roots or {}),
             collections=#self:collectionList()},
         boardNames = {authors=labels(authors),series=labels(series),collections=(function()
             local t = {}
@@ -1898,8 +2169,8 @@ function Local:dashboard()
             return t
         end)()},
         boardShelves = { ["random"]=random, ["recently-added"]=lists.recent,
-            ["in-progress"]=reading, ["want-to-read"]=unread, ["unopened"]=unread,
-            ["pick-back-up"]=reading, ["up-next-in-series"]=next_books, ["finished"]=done, ["read"]=finished } }
+            ["in-progress"]=reading_shown, ["want-to-read"]=unread, ["unopened"]=unread,
+            ["pick-back-up"]=reading_shown, ["up-next-in-series"]=next_books, ["finished"]=done_shown, ["read"]=finished_shown } }
 end
 
 -- Covers are stored as thumbnails no taller than this, so writing, reading and
@@ -1907,6 +2178,55 @@ end
 local function thumbHeight()
     local h = require("device").screen:getHeight()
     return math.max(360, math.min(720, math.floor(h * 0.4)))
+end
+
+-- 1.4.42: a thumbnail is named after its book's
+-- path, file date, size and the thumbnail height, so a book updated or
+-- replaced (Calibre, Calibre-Web) leaves its old thumbnail behind, for good.
+-- After a library scan (no errors, at most once a day) the thumbnails (and
+-- their "no cover" marks) that no book here would use, at either screen
+-- orientation, are deleted, but only ones left untouched PRUNE_AGE seconds,
+-- so a cover being made now is never taken away. Returns how many went.
+Local.PRUNE_EVERY, Local.PRUNE_AGE = 24 * 3600, 7 * 24 * 3600
+function Local.thumbHeights()
+    local hs = {}
+    pcall(function()
+        local screen = require("device").screen
+        for _i, h in ipairs({ screen:getHeight(), screen:getWidth() }) do
+            hs[math.max(360, math.min(720, math.floor(h * 0.4)))] = true
+        end
+    end)
+    local out = {}
+    for h in pairs(hs) do out[#out + 1] = h end
+    if #out == 0 then out[1] = thumbHeight() end
+    return out
+end
+function Local.pruneThumbs(books, now)
+    now = now or os.time()
+    local dir = DataStorage:getDataDir() .. "/cache/aleph/thumbs"
+    if lfs.attributes(dir, "mode") ~= "directory" then return 0 end
+    local md5 = require("ffi/sha2").md5
+    local keep = {}
+    local heights = Local.thumbHeights()
+    for _i, b in ipairs(books or {}) do
+        if b.path and b.modified and b.size then
+            for _j, th in ipairs(heights) do keep[md5(b.path .. ":" .. b.modified .. ":" .. b.size .. ":" .. th)] = true end
+        end
+    end
+    if next(keep) == nil then return 0 end
+    local gone, kept = 0, 0
+    for name in lfs.dir(dir) do
+        local key = name:match("^(%x+)%.png") -- name.png, name.png.none, name.png.part
+        if key and not keep[key] then
+            local path = dir .. "/" .. name
+            local at = tonumber(lfs.attributes(path, "modification")) or now
+            if now - at >= Local.PRUNE_AGE and os.remove(path) then gone = gone + 1 else kept = kept + 1 end
+        end
+    end
+    if gone > 0 or kept > 0 then
+        pcall(function() require("logger").info("Aleph: covers: " .. gone .. " old thumbnail(s) no book uses any more deleted" .. (kept > 0 and (", " .. kept .. " newer kept a while") or "")) end)
+    end
+    return gone
 end
 
 -- A cover already on disk (a custom cover or a saved thumbnail), without
@@ -1938,11 +2258,201 @@ function Local:coverQuick(book)
     local key = require("ffi/sha2").md5(book.path .. ":" .. book.modified .. ":" .. book.size .. ":" .. th)
     local path = dir .. "/" .. key .. ".png"
     if lfs.attributes(path,"mode") == "file" then book.cover_path=path; return path end
+    -- 1.4.82: a cover KOReader's Cover browser already made is taken from
+    -- its cache, without opening the book (Local.coverFromBrowser).
+    if Local.coverFromBrowser(book.path, path, th) then book.cover_path = path; return path end
     -- Aleph modification, 2026-11-25 (1.3.75): a book that was opened for its
     -- cover and has none is remembered (a small ".none" file beside the
     -- thumbnail's place), so it is not opened again at every Home build.
-    if lfs.attributes(path .. ".none","mode") == "file" then return nil end
+    -- 1.4.38 (GitHub issue 17: some covers only a title): the mark is final
+    -- only after NONE_TRIES looks, a day apart; a mark from before 1.4.38
+    -- (empty) counts as one look, so those books are looked at again.
+    if not Local.coverDue(path) then return nil end
     return nil, path, th
+end
+
+-- 1.4.82 (Reddit, Kindle Paperwhite: every cover on Home only a title,
+-- while KOReader's Cover browser showed them all). Making a cover opens the
+-- book in a background process, and on a small device that waits for 190 MB
+-- of free memory (aleph_cover_job.lua), which a Paperwhite running the
+-- Kindle interface beside KOReader may never have. The Cover browser keeps
+-- the covers it made in its own cache (bookinfo_cache.sqlite3); one found
+-- there is written as Aleph's thumbnail at once: no book opened, no process,
+-- no memory wait. Used only when the Cover browser is on (its
+-- bookinfomanager loaded) and its picture is at least half Aleph's height,
+-- scaled down when taller. A book it has nothing for is not asked again this
+-- session. True when the thumbnail `target` is there.
+Local.browser_misses = {}
+function Local.coverFromBrowser(book_path, target, th)
+    if not book_path or not target then return false end
+    local BIM = package.loaded["bookinfomanager"]
+    if type(BIM) ~= "table" or type(BIM.getBookInfo) ~= "function" then return false end
+    local key = book_path .. ":" .. tostring(th)
+    if Local.browser_misses[key] then return false end
+    local bb
+    local ok = pcall(function()
+        local info = BIM:getBookInfo(book_path, true)
+        bb = info and info.cover_bb
+        if not bb then return end
+        local h = bb:getHeight()
+        if not h or h < math.floor(th / 2) then return end
+        if h > th then
+            local nw = math.max(1, math.floor(bb:getWidth() * th / h + 0.5))
+            local scaled = require("ui/renderimage"):scaleBlitBuffer(bb, nw, th, true)
+            bb = scaled
+        end
+        local part = target .. ".part"
+        bb:writePNG(part)
+        if lfs.attributes(part, "mode") == "file" then os.rename(part, target) end
+    end)
+    if bb then pcall(bb.free, bb) end
+    local made = ok and lfs.attributes(target, "mode") == "file" or false
+    if made then
+        pcall(function() require("logger").dbg("Aleph: cover: taken from the Cover browser:", book_path) end)
+    else
+        Local.browser_misses[key] = true
+    end
+    return made
+end
+
+-- 1.4.89 (crash.log 12 Dec 13:25, Colorsoft): a book just finished and
+-- closed had only its title on Home for minutes: its cover waited for
+-- memory (covers are made in a background process, which waits for 190 MB
+-- on a small device), and Home showed it with no cover meanwhile. The book
+-- is still open as it closes, so its cover is made then, from the open
+-- document, in KOReader's own process: no book opened again, no process, no
+-- memory wait (a picture of a few MB, skipped when memory is very short).
+-- Where its thumbnail goes: the path coverQuick looks at.
+function Local.thumbTarget(path)
+    local attr = lfs.attributes(path)
+    if type(attr) ~= "table" or attr.mode ~= "file" then return nil end
+    local th = thumbHeight()
+    local dir = DataStorage:getDataDir() .. "/cache/aleph/thumbs"
+    return dir .. "/" .. require("ffi/sha2").md5(path .. ":" .. attr.modification .. ":" .. attr.size .. ":" .. th) .. ".png", th, dir
+end
+Local.CLOSE_COVER_MIN_KB = 40 * 1024
+-- 1.4.90: the cover is decoded whole before it is
+-- made smaller, so a very large one could slow the closing down or take
+-- more memory than is free. Its size is read first from the EPUB (the OPF's
+-- cover image, only the picture's first bytes looked at: PNG, JPEG, GIF,
+-- BMP, WebP, SVG); the cover is made here only when its decoded picture
+-- (4 bytes a pixel) leaves CLOSE_COVER_SPARE_KB free; one too large, or of
+-- unknown size with less than CLOSE_COVER_UNKNOWN_KB free, is left to the
+-- covers process (as before 1.4.89).
+Local.CLOSE_COVER_SPARE_KB = 60 * 1024
+Local.CLOSE_COVER_UNKNOWN_KB = 140 * 1024
+Local.CLOSE_COVER_MAX_ENTRY = 20 * 1024 * 1024
+-- (1.4.92: in aleph_opf_cover.lua, shared with the WebDAV library)
+function Local.opfCoverHref(opf) return require("aleph_opf_cover").href(opf) end
+-- The EPUB's cover picture's width and height, or nil when they cannot be
+-- told cheaply.
+function Local.epubCoverSize(path)
+    if not tostring(path):lower():match("%.epub$") then return nil end
+    local arc
+    local ok, w, h = pcall(function()
+        local ZipRead = require("aleph_zip_read")
+        local Archiver = require("ffi/archiver")
+        arc = Archiver.Reader:new()
+        if not arc:open(path) then return nil end
+        local container = ZipRead.extract(arc, "META-INF/container.xml")
+        local opf_path = container and container:match('full%-path%s*=%s*"([^"]+)"')
+        if not opf_path then return nil end
+        local opf = ZipRead.extract(arc, opf_path)
+        local href = Local.opfCoverHref(opf)
+        if not href then return nil end
+        href = href:gsub("%%(%x%x)", function(x) return string.char(tonumber(x, 16)) end)
+        local base = opf_path:match("^(.*/)") or ""
+        local name = base .. href
+        -- "../" in the href, as zips name entries without them
+        local parts = {}
+        for seg in name:gmatch("[^/]+") do
+            if seg == ".." then table.remove(parts) elseif seg ~= "." then parts[#parts + 1] = seg end
+        end
+        name = table.concat(parts, "/")
+        local size
+        for entry in arc:iterate() do
+            if entry.path == name then size = tonumber(entry.size); break end
+        end
+        if not size or size > Local.CLOSE_COVER_MAX_ENTRY then return nil end
+        local data = ZipRead.extract(arc, name)
+        if type(data) ~= "string" then return nil end
+        return require("aleph_picture_widget").dimensions(data:sub(1, 512 * 1024))
+    end)
+    if arc then pcall(function() arc:close() end) end
+    if ok then return w, h end
+    return nil
+end
+-- Whether a cover of w x h (nil: unknown) may be decoded here with `free_kb`.
+function Local.closeCoverFits(w, h, free_kb)
+    if not free_kb then return false end
+    if w and h then return free_kb - (w * h * 4) / 1024 >= Local.CLOSE_COVER_SPARE_KB end
+    return free_kb >= Local.CLOSE_COVER_UNKNOWN_KB
+end
+
+function Local.coverOnClose(ui)
+    local doc = ui and ui.document
+    local path = doc and doc.file
+    if type(path) ~= "string" then return false end
+    local target, th, dir = Local.thumbTarget(path)
+    if not target or lfs.attributes(target, "mode") == "file" then return false end
+    if DocSettings:findCustomCoverFile(path) then return false end
+    local okm, low = pcall(function() return require("aleph_mem").low(Local.CLOSE_COVER_MIN_KB) end)
+    if okm and low then return false end
+    -- 1.4.90: only a cover whose decoded picture fits the free memory.
+    local okf, free = pcall(function() return require("aleph_mem").availableKB() end)
+    local w, h = Local.epubCoverSize(path)
+    if not Local.closeCoverFits(w, h, okf and free or nil) then
+        pcall(function() require("logger").info("Aleph: cover left to the covers process as the book closed:", path,
+            w and (w .. "x" .. h) or "size unknown", "-", okf and free and math.floor(free / 1024) or "?", "MB free") end)
+        return false
+    end
+    util.makePath(dir)
+    local bb
+    local ok = pcall(function()
+        bb = require("apps/filemanager/filemanagerbookinfo"):getCoverImage(doc)
+        if bb and bb:getHeight() > th then
+            local nw = math.max(1, math.floor(bb:getWidth() * th / bb:getHeight() + 0.5))
+            bb = require("ui/renderimage"):scaleBlitBuffer(bb, nw, th, true)
+        end
+        if bb then
+            local part = target .. ".part"
+            bb:writePNG(part)
+            if lfs.attributes(part, "mode") == "file" then os.rename(part, target) end
+        end
+    end)
+    if bb then pcall(bb.free, bb) end
+    local made = ok and lfs.attributes(target, "mode") == "file" or false
+    if made then
+        os.remove(target .. ".none")
+        pcall(function() require("logger").info("Aleph: cover made as the book closed:", path) end)
+    end
+    return made
+end
+
+-- 1.4.38: how a book without a cover is looked at again.
+Local.NONE_TRIES, Local.NONE_AGAIN = 3, 24 * 3600
+function Local.noneTries(target)
+    local f = io.open(target .. ".none", "r")
+    if not f then return 0 end
+    local n = tonumber((f:read("*a") or ""):match("%d+"))
+    f:close()
+    return n or 1
+end
+-- One more look on the "no cover" mark (also for a book that stopped the
+-- covers process when made alone: aleph_cover_job.lua).
+function Local.markNoCover(target)
+    local tries = Local.noneTries(target) + 1
+    local f = io.open(target .. ".none", "w")
+    if f then f:write(tostring(tries)); f:close() end
+    return tries
+end
+-- Whether the thumbnail `target` may be made (again) now.
+function Local.coverDue(target)
+    local none = target .. ".none"
+    if lfs.attributes(none, "mode") ~= "file" then return true end
+    if Local.noneTries(target) >= Local.NONE_TRIES then return false end
+    local at = tonumber(lfs.attributes(none, "modification")) or 0
+    return os.time() - at >= Local.NONE_AGAIN
 end
 
 -- Makes the thumbnail `target` (no taller than th) from the book's own
@@ -1970,9 +2480,26 @@ function Local.extractCover(book_path, target, th)
     if bb then pcall(bb.free, bb) end
     local made = ok and lfs.attributes(target,"mode") == "file" or false
     -- The book was read and has no cover: remember it (1.3.75).
+    -- 1.4.38 (GitHub issue 17): KOReader answers "no cover" also when it
+    -- could not open the book at that moment (memory short, the file busy):
+    -- such a book was marked for good and kept showing only its title. Now
+    -- the mark is made only when the book opens, and counts the looks
+    -- (final after Local.NONE_TRIES, a day apart); a book that does not open
+    -- is tried again later, unmarked.
     if ok and looked and not bb and not made then
-        local f = io.open(target .. ".none", "w")
-        if f then f:close() end
+        local opened = false
+        pcall(function()
+            local doc = Registry:openDocument(book_path)
+            if doc then opened = true; doc:close() end
+        end)
+        if opened then
+            local tries = Local.markNoCover(target)
+            pcall(function() require("logger").info("Aleph: cover: none in this book (look " .. tries .. " of " .. Local.NONE_TRIES .. "):", book_path) end)
+        else
+            pcall(function() require("logger").warn("Aleph: cover: the book could not be opened for its cover, tried again later:", book_path) end)
+        end
+    elseif not ok then
+        pcall(function() require("logger").warn("Aleph: cover: making the cover failed, tried again later:", book_path) end)
     end
     return made
 end

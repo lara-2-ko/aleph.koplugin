@@ -128,15 +128,23 @@ end
 function BoardHost:boardShownPages()
     if self.board_edit then
         local all = {}
-        for index = 1, BoardStore.PAGE_COUNT do all[index] = index end
+        for index = 1, #self.board_edit.pages do all[index] = index end
         return all
     end
     local cols = self._board_geometry and self._board_geometry.cols or BoardLayout.columnsFor(BoardMetrics.layoutW())
     local ok, shown = pcall(function() return BoardStore.shownPages(self:boardPages(cols), self:boardPage()) end)
     if ok and type(shown) == "table" and #shown > 0 then return shown end
     local all = {}
-    for index = 1, BoardStore.PAGE_COUNT do all[index] = index end
+    for index = 1, self:boardPageCount() do all[index] = index end
     return all
+end
+
+-- 1.4.20: how many pages Home has (four, and those the reader added).
+function BoardHost:boardPageCount()
+    if self.board_edit and self.board_edit.pages then return math.max(1, #self.board_edit.pages) end
+    local cols = self._board_geometry and self._board_geometry.cols or BoardLayout.columnsFor(BoardMetrics.layoutW())
+    local ok, pages = pcall(function() return self:boardPages(cols) end)
+    return ok and BoardStore.count(pages) or BoardStore.PAGE_COUNT
 end
 
 -- The page shown next to `page` going `delta` (1 or -1), or nil.
@@ -155,7 +163,7 @@ end
 function BoardHost:boardPage()
     local context = self.current_context or {}
     local page = tonumber(context.board_page) or 1
-    return math.max(1, math.min(BoardStore.PAGE_COUNT, page))
+    return math.max(1, math.min(self:boardPageCount(), page))
 end
 
 function BoardHost:boardHeader(d, w, mode, page_name)
@@ -229,6 +237,25 @@ function BoardHost:boardFooter(w, page, mode)
         table.insert(dot_items, BoardUI.dot(px(7), index == page, { off = INK.g8 }))
     end
     local dots = hstack({ gap = px(6) }, dot_items)
+    if mode == "edit" and self.board_edit and self.board_edit.placing then
+        -- 1.4.69: placing a widget: what to do, Let it flow, Cancel.
+        local edit = self.board_edit
+        local items = edit.pages[page] and edit.pages[page].items or {}
+        local it = items[edit.placing]
+        local built = BoardUI.withInk(nil, function()
+            local function pill(label, ic, action, dark)
+                local inner = hstack({ h = px(38), gap = px(6) }, { space(px(6), 1), icon(ic, px(16), { col = dark and "white" or "black", sw = 2.5 }),
+                    text(label, { s = 14, b = true, col = dark and INK.white or INK.black }), space(px(10), 1) })
+                local border = math.max(1, px(1.5))
+                return BoardUI.hit(BoardUI.box({ w = inner:getSize().w + (dark and 0 or 2 * border), h = px(38), radius = px(19), bg = dark and INK.black or INK.white,
+                    border = dark and 0 or border, border_col = INK.black }, dark and inner or hstack({ w = inner:getSize().w, h = px(38) - 2 * border }, { inner })), action)
+            end
+            return { it and it.at and pill(_("Let it flow"), "undo-2", { kind = "edit-unpin" }) or false,
+                pill(_("Cancel"), "x", { kind = "edit-place-cancel" }, true) }
+        end)
+        local hint = text(_("Tap where it should go"), { s = 13, b = true, w = math.max(px(60), w - (built[1] and built[1]:getSize().w or 0) - built[2]:getSize().w - px(24)), lines = 2 })
+        return hstack({ w = w, h = fh, gap = px(8) }, { hint, flex(0), built[1] or space(1, 1), built[2] })
+    end
     if mode == "edit" then
         -- Aleph modification, 2026-11-19: the buttons (Add widget, the
         -- wallpaper) are drawn without the text colour and outline of "Text
@@ -310,8 +337,17 @@ function BoardHost:boardItemAction(item, d)
         return { kind = "silverfish" }
     elseif t == "weather" then
         return { kind = "weather" }
+    elseif t == "picture" then
+        -- 1.4.83: Change picture, Fill / Whole (aleph_picture_widget.lua).
+        return { kind = "picture", id = item.props and item.props.id }
     elseif t == "cweb" then
         return { kind = "cweb" }
+    elseif t == "battery" then
+        -- The breakdown (1.4.15, aleph_battery_page.lua).
+        return { kind = "battery" }
+    elseif t == "booksheet" then
+        -- Opens The Booksheet (1.4.5).
+        return { kind = "booksheet" }
     elseif t == "olympus" then
         -- Opens the Olympus game.
         return { kind = "olympus" }
@@ -324,8 +360,9 @@ function BoardHost:boardItemAction(item, d)
     elseif t == "heatmap" then
         return { kind = "insights", view = "habits" }
     elseif t == "goalpace" then
-        -- The books that count toward the goal: those finished this year.
-        return { kind = "shelf", source = "finished", props = { source = "finished" } }
+        -- 1.4.18: the Reading goal page: the books the goal counts, to check
+        -- and correct (aleph_goal_page.lua). It opened the finished shelf.
+        return { kind = "goal-list" }
     elseif t == "week" or t == "today" then
         -- Its popup has the yearly reading goal and today among all time.
         return { kind = "insights", view = "insights" }
@@ -471,51 +508,150 @@ function BoardHost:boardEditBar(item, index, g)
     local function divider()
         return BoardUI.rect(math.max(1, px(1)), px(30), INK.g5)
     end
-    local entry = BoardEdit.entryFor(item)
-    local current = BoardEdit.sizeCode(item, g.cols)
-    local segs = { text(_("Size"), { s = 11, b = true, col = INK.gb }) }
-    local offered = {}
-    for _i, code in ipairs(entry and entry.sizes or { current }) do offered[code] = true end
-    local seen_dims = {}
-    for _i, code in ipairs(SIZE_ORDER) do
-        local cw, rh = BoardLayout.sizeDims(code, g.cols)
-        local dims = cw .. "x" .. rh
-        if offered[code] and not seen_dims[dims] then
-            seen_dims[dims] = true
-            local on = cw == math.min(item.cw, g.cols) and rh == item.rh
-            local label = text(sizeLabel(code), { s = 13, b = true, col = on and INK.black or INK.white })
-            local w = math.max(px(30), label:getSize().w + 2 * px(6))
-            local seg = BoardUI.box({ w = w, h = px(30), radius = px(6), bg = on and INK.white or nil, border = on and 0 or math.max(1, px(1)), border_col = INK.g8 },
-                hstack({ w = w - (on and 0 or 2 * math.max(1, px(1))), h = px(30) - (on and 0 or 2 * math.max(1, px(1))) }, { flex(0), label, flex(0) }))
-            table.insert(segs, BoardUI.hit(seg, { kind = "edit-size", code = code }))
+    -- 1.4.79: the move bar (Settings > Home > Move with arrows; mdgalati's design): ← ↑ ↓ → | Page | Auto | ✓.
+    if self.board_edit and self.board_edit.moving == index then
+        local function arrow(name, dx, dy)
+            return BoardUI.hit(hstack({ h = bar_h }, { space(px(8), 1), icon(name, px(21), { col = "white", sw = 2.5 }), space(px(8), 1) }),
+                { kind = "edit-step", dx = dx, dy = dy })
         end
+        local function build()
+            return hstack({ h = bar_h, gap = px(2) }, {
+                space(px(6) - px(2), 1),
+                arrow("arrow-left", -1, 0), arrow("arrow-up", 0, -1), arrow("arrow-down", 0, 1), arrow("arrow-right", 1, 0),
+                divider(),
+                button("layout-grid", _("Page"), { kind = "edit-page" }),
+                button("undo-2", _.pgettext("Home widget", "Auto"), { kind = "edit-unpin" }),
+                button("check", _("Done"), { kind = "edit-move-done" }),
+                space(px(6) - px(2), 1),
+            })
+        end
+        local inner = build()
+        if inner:getSize().w > g.w - px(8) then
+            compact = true
+            inner = build()
+        end
+        local w, h = inner:getSize().w, inner:getSize().h
+        local ring = px(2)
+        return BoardUI.overlay(w + 2 * ring, h + 2 * ring, {
+            { widget = BoardUI.rect(w + 2 * ring, h + 2 * ring, INK.white, px(12) + ring) },
+            { widget = BoardUI.box({ w = w, h = h, radius = px(12), bg = INK.black }, inner), x = ring, y = ring },
+        })
     end
+    -- 1.4.16: width and height steppers instead of the S/M/L sizes
+    -- (after mdgalati, GitHub issue 15). A button the widget's limits rule
+    -- out is drawn faint; it still answers, to say why.
+    local min_w, max_w, min_h, max_h = BoardEdit.limits(item, g.cols)
+    local cur_w, cur_h = math.min(item.cw, g.cols), item.rh
+    local function stepper(dim, label, value, lo, hi)
+        local function step(name, delta, on)
+            local col = on and "white" or "g6"
+            local b = BoardUI.box({ w = px(30), h = px(30), radius = px(6), border = math.max(1, px(1)), border_col = on and INK.g8 or INK.g5 },
+                hstack({ w = px(30) - 2 * math.max(1, px(1)), h = px(30) - 2 * math.max(1, px(1)) }, { flex(0), icon(name, px(15), { col = col, sw = 2.5 }), flex(0) }))
+            return BoardUI.hit(b, { kind = "edit-dim", dim = dim, delta = delta })
+        end
+        local num = text(tostring(value), { s = 15, b = true, col = INK.white, w = px(22), align = "center", data = true })
+        local parts = {}
+        -- Narrow screens: an arrow for width or height instead of the word.
+        if compact then parts[#parts + 1] = icon(dim == "w" and "arrow-left-right" or "arrow-up-down", px(16), { col = "white", sw = 2.25 })
+        else parts[#parts + 1] = text(label, { s = 11, b = true, col = INK.gb }) end
+        parts[#parts + 1] = step("minus", -1, value > lo)
+        parts[#parts + 1] = num
+        parts[#parts + 1] = step("plus", 1, value < hi)
+        return hstack({ h = bar_h, gap = px(4) }, parts)
+    end
+    -- 1.4.53: the steppers unless Settings > Home > Standard widget sizes is
+    -- on; then each widget's own sizes (S, M, L, Wide, XL), as before 1.4.16.
+    local free = not (self.settings and self.settings.standard_sizes == true)
+    local function sizeButtons()
+        local entry = BoardEdit.entryFor(item)
+        local current = BoardEdit.sizeCode(item, g.cols)
+        local segs = { text(_("Size"), { s = 11, b = true, col = INK.gb }) }
+        local offered = {}
+        for _i, code in ipairs(entry and entry.sizes or { current }) do offered[code] = true end
+        local seen_dims = {}
+        for _i, code in ipairs(SIZE_ORDER) do
+            local cw, rh = BoardLayout.sizeDims(code, g.cols)
+            local dims = cw .. "x" .. rh
+            if offered[code] and not seen_dims[dims] then
+                seen_dims[dims] = true
+                local on = cw == math.min(item.cw, g.cols) and rh == item.rh
+                local label = text(sizeLabel(code), { s = 13, b = true, col = on and INK.black or INK.white })
+                local sw = math.max(px(30), label:getSize().w + 2 * px(6))
+                local seg = BoardUI.box({ w = sw, h = px(30), radius = px(6), bg = on and INK.white or nil, border = on and 0 or math.max(1, px(1)), border_col = INK.g8 },
+                    hstack({ w = sw - (on and 0 or 2 * math.max(1, px(1))), h = px(30) - (on and 0 or 2 * math.max(1, px(1))) }, { flex(0), label, flex(0) }))
+                segs[#segs + 1] = BoardUI.hit(seg, { kind = "edit-size", code = code })
+            end
+        end
+        return hstack({ h = bar_h, gap = px(5) }, { space(px(8) - px(5), 1), unpack(segs) })
+    end
+    local function sizeControls()
+        if not free then return sizeButtons() end
+        return hstack({ h = bar_h, gap = px(10) }, {
+            space(px(8) - px(10), 1),
+            stepper("w", _("Width"), cur_w, min_w, max_w),
+            stepper("h", _("Height"), cur_h, min_h, max_h),
+        })
+    end
+    local function buttonsBefore()
+        -- 1.4.79: Settings > Home > Move widgets freely: one Move button
+        -- (the move bar) instead of Earlier and Later.
+        if self.settings and self.settings.move_bar == true then
+            return { button("move", _.pgettext("Home widget", "Move"), { kind = "edit-move-start" }) }
+        end
+        -- 1.4.95: as in BookOrbit: Earlier and Later only (1.4.69's Place,
+        -- a tap on the page, is gone; free movement is the setting's).
+        return { button("chevron-left", _("Earlier"), { kind = "edit-move", delta = -1 }),
+            button("chevron-right", _("Later"), { kind = "edit-move", delta = 1 }) }
+    end
+    local function buttonsAfter()
+        return {
+            button("layout-grid", _("Page"), { kind = "edit-page" }),
+            -- Aleph modification, 2026-11-20: its colour, on a colour screen.
+            require("aleph_board_colour").on(self._board_ctx) and button("palette", _("Colour"), { kind = "edit-colour" }) or false,
+            button("x", _("Remove"), { kind = "edit-remove", index = index }),
+        }
+    end
+    -- One row: every button and the steppers.
     local function build()
-    return hstack({ h = bar_h, gap = px(2) }, {
-        space(px(6) - px(2), 1),
-        button("chevron-left", _("Earlier"), { kind = "edit-move", delta = -1 }),
-        button("chevron-right", _("Later"), { kind = "edit-move", delta = 1 }),
-        divider(),
-        hstack({ h = bar_h, gap = px(5) }, { space(px(8) - px(5), 1), unpack(segs) }),
-        space(px(8), 1),
-        divider(),
-        button("layout-grid", _("Page"), { kind = "edit-page" }),
-        -- Aleph modification, 2026-11-20: its colour, on a colour screen.
-        require("aleph_board_colour").on(self._board_ctx) and button("palette", _("Colour"), { kind = "edit-colour" }) or false,
-        button("x", _("Remove"), { kind = "edit-remove", index = index }),
-        space(px(6) - px(2), 1),
-    })
+        local row = { space(px(6) - px(2), 1) }
+        for _i, b in ipairs(buttonsBefore()) do row[#row + 1] = b end
+        row[#row + 1] = divider()
+        row[#row + 1] = sizeControls()
+        row[#row + 1] = space(px(8), 1)
+        row[#row + 1] = divider()
+        for _i, b in ipairs(buttonsAfter()) do row[#row + 1] = b end
+        row[#row + 1] = space(px(6) - px(2), 1)
+        return hstack({ h = bar_h, gap = px(2) }, row)
     end
+    -- 1.4.16: two rows, the buttons with their names over the steppers, when
+    -- one row is too wide (most e-readers): the names are kept.
+    local function buildTwo()
+        local row = { space(px(6) - px(2), 1) }
+        for _i, b in ipairs(buttonsBefore()) do row[#row + 1] = b end
+        row[#row + 1] = divider()
+        for _i, b in ipairs(buttonsAfter()) do row[#row + 1] = b end
+        row[#row + 1] = space(px(6) - px(2), 1)
+        local top = hstack({ h = bar_h, gap = px(2) }, row)
+        local bottom = sizeControls()
+        local w = math.max(top:getSize().w, bottom:getSize().w + px(16))
+        return vstack({ w = w }, {
+            hstack({ w = w, h = bar_h }, { flex(0), top, flex(0) }),
+            hstack({ w = w }, { flex(0), BoardUI.rect(w - px(24), math.max(1, px(1)), INK.g4), flex(0) }),
+            hstack({ w = w, h = bar_h }, { flex(0), bottom, flex(0) }),
+        })
+    end
+    local room = g.w - px(8)
     local inner = build()
-    if inner:getSize().w > g.w - px(8) then
+    if inner:getSize().w > room then inner = buildTwo() end
+    if inner:getSize().w > room then
         compact = true
         inner = build()
     end
-    local w = inner:getSize().w
+    local w, h = inner:getSize().w, inner:getSize().h
     local ring = px(2)
-    return BoardUI.overlay(w + 2 * ring, bar_h + 2 * ring, {
-        { widget = BoardUI.rect(w + 2 * ring, bar_h + 2 * ring, INK.white, px(12) + ring) },
-        { widget = BoardUI.box({ w = w, h = bar_h, radius = px(12), bg = INK.black }, inner), x = ring, y = ring },
+    return BoardUI.overlay(w + 2 * ring, h + 2 * ring, {
+        { widget = BoardUI.rect(w + 2 * ring, h + 2 * ring, INK.white, px(12) + ring) },
+        { widget = BoardUI.box({ w = w, h = h, radius = px(12), bg = INK.black }, inner), x = ring, y = ring },
     })
 end
 
@@ -713,7 +849,9 @@ function BoardHost:boardBuildScreen(ctx, g, page, screen_w, screen_h, opts)
     local edit = not opts.snapshot and self.board_edit or nil
     local packed
     if edit then
-        packed = BoardLayout.pack(edit.pages[page].items, g.cols)
+        packed = BoardLayout.pack(edit.pages[page].items, g.cols, { max_rows = BoardLayout.maxRows(g) })
+        -- 1.4.69: while placing a widget, a row more when there is room.
+        if edit.placing then packed.rows = BoardEdit.placingRows(g, packed.rows) end
         packed.row_h = math.min(g.max_row, BoardLayout.rowHeight(g, packed.rows))
         packed.grid_h = packed.rows * packed.row_h + math.max(0, packed.rows - 1) * g.gap
     else
@@ -762,13 +900,35 @@ function BoardHost:boardBuildScreen(ctx, g, page, screen_w, screen_h, opts)
         rows[item.y + 1] = rows[item.y + 1] or {}
         table.insert(rows[item.y + 1], tile)
     end
-    if edit then
+    if edit and edit.placing then
+        -- 1.4.69: every cell of the page is a place to tap; the free ones
+        -- are drawn as dashed-looking frames, the widget being placed is
+        -- ringed, and nothing else answers until it is placed or Cancel.
+        local cell_r = px(8)
+        for r = 0, packed.rows - 1 do
+            for c = 0, g.cols - 1 do
+                local cx, cy = BoardLayout.cellX(g, c), r * (packed.row_h + g.gap)
+                local cw_ = BoardLayout.spanWidth(g, c, 1)
+                local used = packed.occ and packed.occ[r] and packed.occ[r][c]
+                local look = used and BoardUI.space(cw_, packed.row_h)
+                    or BoardUI.box({ w = cw_, h = packed.row_h, radius = cell_r, border = math.max(1, px(1.5)), border_col = INK.g6 },
+                        hstack({ w = cw_ - 2 * math.max(1, px(1.5)), h = packed.row_h - 2 * math.max(1, px(1.5)) }, { flex(0), icon("plus", px(18), { sw = 2, col = "g5" }), flex(0) }))
+                local cell = self:boardRegion(function() return look end, { kind = "edit-place", x = c, y = r })
+                table.insert(layers, { widget = cell, x = cx, y = cy })
+            end
+        end
+    elseif edit then
         local badge = px(26)
         for _i, entry in ipairs(tiles) do
             local b = self:boardRegion(function()
                 return BoardUI.circle(badge, { border = math.max(1, px(1.5)), bg = INK.white }, icon("x", px(15), { sw = 3 }))
             end, { kind = "edit-remove", index = entry.item.index })
             table.insert(layers, { widget = b, x = entry.x - px(7), y = entry.y - px(7) })
+            -- 1.4.69: a widget with a place of its own shows a pin.
+            if entry.item.pinned then
+                local pin = BoardUI.circle(badge, { border = math.max(1, px(1.5)), bg = INK.black }, icon("pin", px(14), { sw = 2.5, col = "white" }))
+                table.insert(layers, { widget = pin, x = entry.x + entry.w - badge + px(7), y = entry.y - px(7) })
+            end
         end
         -- The Add widget sheet covers the bottom of the board; the bar for the
         -- selected widget comes back when it closes.
@@ -819,6 +979,10 @@ function BoardHost:boardBuildScreen(ctx, g, page, screen_w, screen_h, opts)
             for _i, entry in ipairs(tiles) do types[#types + 1] = entry.item.type end
             local Mem = require("aleph_mem")
             require("logger").info("Aleph: Home page " .. tostring(page) .. " built, " .. Mem.summary() .. ": " .. table.concat(types, ", "))
+            -- 1.4.89: KOReader's Cover browser starts its covers for the file
+            -- browser under Home now; Aleph's optional work waits a moment
+            -- (then for that process, aleph_job.lua).
+            pcall(function() require("aleph_job").quietFor(6) end)
             -- Aleph modification, 2026-11-19 (1.2.51): memory low: what is
             -- no longer used is given back now, not when Lua next gets to it.
             pcall(function() require("aleph_startup").homeBuilt() end)

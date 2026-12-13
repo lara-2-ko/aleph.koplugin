@@ -54,6 +54,12 @@ local function rowsFor(page, iw, class)
         rows[#rows + 1] = MenuUI.row(iw, { icon = "type", label = _("Names of the colours"),
             sub = _("Under each colour; smaller when long, left out when they do not fit"), h = 64,
             toggle = names, action = { kind = "names", on = not names } })
+        -- 1.4.40: the names under the colour circles of Bookmarks (on by
+        -- default on black-and-white screens).
+        local bm_names = require("aleph_bookmarks").colourNamesShown()
+        rows[#rows + 1] = MenuUI.row(iw, { icon = "bookmark", label = _("Colour names in Bookmarks"),
+            sub = _("Under the colour circles; on by default on black-and-white screens"), h = 64,
+            toggle = bm_names, action = { kind = "bm-names", on = not bm_names } })
         local shown = {}
         for _i, id in ipairs(Highlight.menuColours(class)) do shown[id] = true end
         for _i, entry in ipairs(class and class.highlight_colors or {}) do
@@ -128,6 +134,9 @@ function Page.open(on_close)
                 p:refresh()
             elseif k == "names" then
                 require("aleph_prefs").set("hl_menu_colour_names", action.on and true or nil)
+                p:refresh()
+            elseif k == "bm-names" then
+                require("aleph_prefs").set("bm_colour_names", action.on and true or false)
                 p:refresh()
             elseif k == "reset" then
                 Highlight.resetMenu()

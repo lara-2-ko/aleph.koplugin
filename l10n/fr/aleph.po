@@ -3,7 +3,7 @@
 # KOReader's own translation is used first where it has one; this file fills in the rest.
 msgid ""
 msgstr ""
-"Project-Id-Version: Aleph 1.4.2\n"
+"Project-Id-Version: Aleph 1.4.103\n"
 "Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -18,11 +18,11 @@ msgstr ""
 msgid "Aleph: every book, stat, highlight and shelf in one place. A home screen, library and reader tools, after BookOrbit's. No account or server: it goes online only for the optional features you turn on."
 msgstr "Aleph : tous vos livres, statistiques, surlignages et étagères au même endroit. Un écran d'accueil, une bibliothèque et des outils de lecture, inspirés de BookOrbit. Sans compte ni serveur : il ne se connecte à internet que pour les fonctions facultatives que vous activez."
 
-#: aleph_actions.lua aleph_bookends.lua aleph_sync_chain.lua aleph_sync_status.lua aleph_topbar.lua
+#: aleph_actions.lua aleph_battery.lua aleph_bookends.lua aleph_sync_chain.lua aleph_sync_status.lua aleph_topbar.lua
 msgid "Wi-Fi"
 msgstr ""
 
-#: aleph_actions.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_light_sheet.lua aleph_settings_page.lua aleph_topbar.lua
+#: aleph_actions.lua aleph_board_edit.lua aleph_board_widgets_more.lua aleph_light_sheet.lua aleph_settings_page.lua aleph_topbar.lua
 msgctxt "Frontlight"
 msgid "Light"
 msgstr "Lumière"
@@ -35,7 +35,7 @@ msgstr "Nuit"
 msgid "Rotate"
 msgstr "Pivoter"
 
-#: aleph_actions.lua aleph_board_widgets.lua
+#: aleph_actions.lua aleph_board_widgets_stats.lua
 msgid "Sync"
 msgstr "Synchroniser"
 
@@ -67,7 +67,7 @@ msgstr "Collections"
 msgid "History"
 msgstr "Historique"
 
-#: aleph_actions.lua aleph_actions_page.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_bookmarks.lua aleph_browser.lua aleph_cweb_page.lua aleph_goodreads_send.lua aleph_highlight.lua aleph_reader_sheet.lua aleph_search.lua aleph_weather.lua
+#: aleph_actions.lua aleph_actions_page.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_bookmarks.lua aleph_booksheet_gr.lua aleph_browser.lua aleph_cweb_page.lua aleph_goodreads_send.lua aleph_highlight.lua aleph_reader_sheet.lua aleph_search.lua aleph_weather.lua
 msgid "Search"
 msgstr "Rechercher"
 
@@ -191,7 +191,7 @@ msgstr "Les boutons de l'onglet Commandes du menu du haut. Une action de KOReade
 msgid "Button"
 msgstr "Bouton"
 
-#: aleph_actions_page.lua aleph_board_host.lua aleph_pins.lua aleph_settings_page.lua aleph_wallpaper.lua
+#: aleph_actions_page.lua aleph_board_edit.lua aleph_board_host.lua aleph_board_pages.lua aleph_browser.lua aleph_goal_page.lua aleph_pins.lua aleph_settings_page.lua aleph_wallpaper.lua
 msgid "Remove"
 msgstr "Retirer"
 
@@ -227,7 +227,7 @@ msgstr "Nom"
 msgid "Button name"
 msgstr "Nom du bouton"
 
-#: aleph_actions_page.lua aleph_bingo_page.lua aleph_board_edit.lua aleph_browser.lua aleph_highlight.lua aleph_owner.lua aleph_settings_page.lua
+#: aleph_actions_page.lua aleph_bingo_page.lua aleph_board_edit.lua aleph_browser.lua aleph_goal_page.lua aleph_highlight.lua aleph_owner.lua aleph_settings_page.lua
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -287,7 +287,7 @@ msgstr "La grille de bingo"
 msgid "Games in Settings"
 msgstr "Jeux dans les Réglages"
 
-#: aleph_actions_page.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_browser.lua aleph_cweb_page.lua aleph_detail.lua aleph_menu_sheet.lua
+#: aleph_actions_page.lua aleph_board_edit.lua aleph_board_widgets_stats.lua aleph_browser.lua aleph_cweb_page.lua aleph_detail.lua aleph_menu_sheet.lua
 msgid "Calibre-Web"
 msgstr "Calibre-Web"
 
@@ -334,6 +334,134 @@ msgstr "Réglages"
 #: aleph_actions_page.lua
 msgid "Widget taps"
 msgstr "Appuis sur les widgets"
+
+#: aleph_battery.lua aleph_reader_sheet.lua
+msgid "Bluetooth"
+msgstr ""
+
+#: aleph_battery.lua aleph_bookends.lua
+msgid "Front light"
+msgstr "Éclairage frontal"
+
+#: aleph_battery.lua
+msgid "Light above 50%"
+msgstr "Lumière au-dessus de 50 %"
+
+#: aleph_battery.lua
+msgid "about 1 day"
+msgid_plural "about %1 days"
+msgstr[0] "environ 1 jour"
+msgstr[1] "environ %1 jours"
+
+#: aleph_battery.lua
+msgid "about 1 hour"
+msgid_plural "about %1 hours"
+msgstr[0] "environ 1 heure"
+msgstr[1] "environ %1 heures"
+
+#: aleph_battery.lua
+msgid "Charging"
+msgstr "En charge"
+
+#: aleph_battery.lua aleph_board_widgets.lua aleph_board_widgets_more.lua aleph_bookends.lua aleph_detail.lua aleph_library_view.lua aleph_list_data.lua
+msgid "%1 left"
+msgstr "%1 restant"
+
+#: aleph_battery.lua
+msgid "Learning your usage…"
+msgstr "Apprentissage de votre usage…"
+
+#: aleph_battery.lua
+msgid "%1: +%2%/h"
+msgstr "%1 : +%2 %/h"
+
+#: aleph_battery.lua
+msgid "Reading: %1%/h"
+msgstr "Lecture : %1 %/h"
+
+#: aleph_battery.lua aleph_battery_page.lua aleph_board_edit.lua aleph_board_widgets_more.lua aleph_bookends.lua
+msgid "Battery"
+msgstr "Batterie"
+
+#: aleph_battery.lua
+msgid "At this week's pace"
+msgstr "Au rythme de cette semaine"
+
+#: aleph_battery.lua
+msgid "not enough data yet"
+msgstr "pas encore assez de données"
+
+#: aleph_battery.lua
+msgid "Reading only"
+msgstr "En lecture seule"
+
+#: aleph_battery.lua
+msgid "Now"
+msgstr "Maintenant"
+
+#: aleph_battery.lua
+msgid "Nothing used yet"
+msgstr "Rien d'utilisé pour l'instant"
+
+#: aleph_battery.lua aleph_board_data.lua aleph_board_decor.lua aleph_board_widgets_stats.lua aleph_year_books.lua
+msgid "%1 h"
+msgstr ""
+
+#: aleph_battery.lua aleph_board_edit.lua aleph_board_widgets_more.lua aleph_browser.lua aleph_detail.lua aleph_list_data.lua
+msgid "Reading"
+msgstr "Lecture"
+
+#: aleph_battery.lua aleph_board_widgets_more.lua
+msgid "Home and menus"
+msgstr "Accueil et menus"
+
+#: aleph_battery.lua aleph_board_edit.lua aleph_board_widgets_more.lua aleph_games_page.lua aleph_settings_page.lua
+msgid "Games"
+msgstr "Jeux"
+
+#: aleph_battery.lua aleph_board_widgets_more.lua
+msgid "Asleep"
+msgstr "En veille"
+
+#: aleph_battery.lua
+msgid "Since the last charge (%1)"
+msgstr "Depuis la dernière charge (%1)"
+
+#: aleph_battery.lua
+msgid "%1% a day"
+msgstr "%1 % par jour"
+
+#: aleph_battery.lua
+msgid "%1% an hour"
+msgstr "%1 % par heure"
+
+#: aleph_battery.lua
+msgid "How fast it drops (last 7 days)"
+msgstr "Vitesse de décharge (7 derniers jours)"
+
+#: aleph_battery.lua
+msgid "%1%/h"
+msgstr "%1 %/h"
+
+#: aleph_battery.lua
+msgid "%1 on, %2 off"
+msgstr "%1 allumé, %2 éteint"
+
+#: aleph_battery.lua
+msgid "Not enough data yet"
+msgstr "Pas encore assez de données"
+
+#: aleph_battery.lua
+msgid "It needs half an hour with and without each."
+msgstr "Il faut une demi-heure avec et sans chacun."
+
+#: aleph_battery.lua
+msgid "What costs extra (awake, on against off)"
+msgstr "Ce qui coûte en plus (éveillé, allumé contre éteint)"
+
+#: aleph_battery.lua
+msgid "KOReader cannot tell what uses power, so these compare how fast the battery drops with each thing on or off. The percent moves in whole steps, so a few days of use make them reliable. %1 lines in the log."
+msgstr "KOReader ne sait pas ce qui consomme, donc ces chiffres comparent la vitesse de décharge avec chaque élément allumé ou éteint. Le pourcentage avance d'un point à la fois, donc quelques jours d'usage les rendent fiables. %1 lignes dans le journal."
 
 #: aleph_bingo.lua
 msgctxt "Bingo"
@@ -698,17 +826,17 @@ msgstr "Bingo de livres : %1"
 msgid "Bingo!"
 msgstr "Bingo !"
 
-#: aleph_bingo_page.lua aleph_board_widgets.lua
+#: aleph_bingo_page.lua aleph_board_widgets_stats.lua
 msgid "%1/%2 read"
 msgstr "%1/%2 lus"
 
-#: aleph_bingo_page.lua aleph_board_widgets.lua
+#: aleph_bingo_page.lua aleph_board_widgets_stats.lua
 msgid "%1 bingo"
 msgid_plural "%1 bingos"
 msgstr[0] "%1 bingo"
 msgstr[1] "%1 bingos"
 
-#: aleph_bingo_page.lua aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_bingo_page.lua aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Book bingo"
 msgstr "Bingo de livres"
 
@@ -728,11 +856,11 @@ msgstr "24 livres (5 × 5)"
 msgid "12 books (4 × 3)"
 msgstr "12 livres (4 × 3)"
 
-#: aleph_bingo_page.lua aleph_board_widgets.lua
+#: aleph_bingo_page.lua aleph_board_widgets_stats.lua
 msgid "A row or a column = Bingo!"
 msgstr "Une ligne ou une colonne = Bingo !"
 
-#: aleph_bingo_page.lua aleph_board_widgets.lua
+#: aleph_bingo_page.lua aleph_board_widgets_stats.lua
 msgid "5 in a row = Bingo!"
 msgstr "5 alignés = Bingo !"
 
@@ -792,9 +920,641 @@ msgstr "Les livres de cette grille sont libérés"
 msgid "Does %1 fill a square?"
 msgstr "%1 remplit-il une case ?"
 
-#: aleph_bingo_page.lua aleph_xr_story.lua
+#: aleph_bingo_page.lua aleph_booksheet_gr.lua aleph_xr_story.lua
 msgid "Not now"
 msgstr "Pas maintenant"
+
+#: aleph_bo_activity.lua
+msgid "Synced your library"
+msgstr "Bibliothèque synchronisée"
+
+#: aleph_bo_activity.lua
+msgid "Synced this book"
+msgstr "Livre synchronisé"
+
+#: aleph_bo_activity.lua
+msgid "Sent reading progress"
+msgstr "Progression de lecture envoyée"
+
+#: aleph_bo_activity.lua
+msgid "Pulled reading progress"
+msgstr "Progression de lecture reçue"
+
+#: aleph_bo_activity.lua
+msgid "Connection test passed"
+msgstr "Test de connexion réussi"
+
+#: aleph_bo_activity.lua
+msgid "Skipped a book not in BookOrbit"
+msgstr "Un livre absent de BookOrbit a été ignoré"
+
+#: aleph_bo_activity.lua
+msgid "Library sync failed"
+msgstr "La synchronisation de la bibliothèque a échoué"
+
+#: aleph_bo_activity.lua
+msgid "Book sync failed"
+msgstr "La synchronisation du livre a échoué"
+
+#: aleph_bo_activity.lua
+msgid "Could not send progress"
+msgstr "Impossible d’envoyer la progression"
+
+#: aleph_bo_activity.lua
+msgid "Could not pull progress"
+msgstr "Impossible de recevoir la progression"
+
+#: aleph_bo_activity.lua
+msgid "Could not match the open book"
+msgstr "Impossible d’identifier le livre ouvert"
+
+#: aleph_bo_activity.lua
+msgid "Changes are waiting to send"
+msgstr "Des modifications attendent d’être envoyées"
+
+#: aleph_bo_activity.lua
+msgid "Connection test failed"
+msgstr "Le test de connexion a échoué"
+
+#: aleph_bo_activity.lua
+msgid "Update check failed"
+msgstr "La recherche de mises à jour a échoué"
+
+#: aleph_bo_activity.lua
+msgid "Highlight sync needs attention"
+msgstr "La synchronisation des surlignages demande votre attention"
+
+#: aleph_bo_activity.lua
+msgid "login failed"
+msgstr "échec de la connexion"
+
+#: aleph_bo_activity.lua
+msgid "server not reachable"
+msgstr "serveur injoignable"
+
+#: aleph_bo_activity.lua
+msgid "server request failed"
+msgstr "la requête au serveur a échoué"
+
+#: aleph_bo_activity.lua
+msgid "invalid server response"
+msgstr "réponse du serveur non valide"
+
+#: aleph_bo_activity.lua
+msgid "server update required"
+msgstr "le serveur doit être mis à jour"
+
+#: aleph_bo_activity.lua
+msgid "request too large"
+msgstr "requête trop volumineuse"
+
+#: aleph_bo_activity.lua
+msgid "background request interrupted"
+msgstr "requête en arrière-plan interrompue"
+
+#: aleph_bo_activity.lua
+msgid "partial sync failure"
+msgstr "échec partiel de la synchronisation"
+
+#: aleph_bo_activity.lua
+msgid "lifecycle sync could not be saved"
+msgstr "la synchronisation n’a pas pu être enregistrée"
+
+#: aleph_bo_activity.lua
+msgid "server error %1"
+msgstr "erreur du serveur %1"
+
+#: aleph_bo_activity.lua
+msgid "unknown error"
+msgstr "erreur inconnue"
+
+#: aleph_bo_activity.lua
+msgid "%1 reading events, %2 highlights uploaded"
+msgstr "%1 événements de lecture, %2 surlignages envoyés"
+
+#: aleph_bo_activity.lua
+msgid "%1 books, %2 reading events, %3 highlights"
+msgstr "%1 livres, %2 événements de lecture, %3 surlignages"
+
+#: aleph_bo_activity.lua
+msgid "%1. %2"
+msgstr "%1. %2"
+
+#: aleph_bo_activity.lua aleph_bo_sweep.lua
+msgid "1 book needs to be opened and synced once to recover its reading history."
+msgid_plural "%1 books need to be opened and synced once to recover their reading history."
+msgstr[0] "1 livre doit être ouvert et synchronisé une fois pour retrouver son historique de lecture."
+msgstr[1] "%1 livres doivent être ouverts et synchronisés une fois pour retrouver leur historique de lecture."
+
+#: aleph_bo_activity.lua
+msgid "Progress pushed"
+msgstr "Progression envoyée"
+
+#: aleph_bo_activity.lua
+msgid "Progress pulled"
+msgstr "Progression reçue"
+
+#: aleph_bo_activity.lua
+msgid "Connection test succeeded"
+msgstr "Test de connexion réussi"
+
+#: aleph_bo_activity.lua
+msgid "Highlights: %1 sent, %2 received"
+msgstr "Surlignages : %1 envoyés, %2 reçus"
+
+#: aleph_bo_activity.lua
+msgid "Sync failed"
+msgstr "La synchronisation a échoué"
+
+#: aleph_bo_book_sheet.lua
+msgid "BookOrbit (%1)"
+msgstr "BookOrbit (%1)"
+
+#: aleph_bo_book_sheet.lua aleph_cloud_sync.lua
+msgid ""
+"%1 is at %2%.\n"
+"You are at %3%.\n"
+"\n"
+"Go there?"
+msgstr ""
+"%1 est à %2 %.\n"
+"Vous êtes à %3 %.\n"
+"\n"
+"Y aller ?"
+
+#: aleph_bo_book_sheet.lua aleph_cloud_sync.lua
+msgid "Go"
+msgstr "Aller"
+
+#: aleph_bo_book_sheet.lua
+msgid "Stay here"
+msgstr "Rester ici"
+
+#: aleph_bo_book_sync.lua
+msgid "BookOrbit sign-in failed. Check your account"
+msgstr "La connexion à BookOrbit a échoué. Vérifiez votre compte"
+
+#: aleph_bo_book_sync.lua
+msgid "BookOrbit server not reachable"
+msgstr "Le serveur BookOrbit est injoignable"
+
+#: aleph_bo_book_sync.lua
+msgid "This book is not in your BookOrbit library"
+msgstr "Ce livre n’est pas dans votre bibliothèque BookOrbit"
+
+#: aleph_bo_book_sync.lua
+msgid "Some of it could not be sent to BookOrbit. It is tried again next time."
+msgstr "Une partie n’a pas pu être envoyée à BookOrbit. Nouvel essai la prochaine fois."
+
+#: aleph_bo_book_sync.lua
+msgid "Synced with BookOrbit"
+msgstr "Synchronisé avec BookOrbit"
+
+#: aleph_bo_book_sync.lua
+msgid "1 reading event."
+msgid_plural "%1 reading events."
+msgstr[0] "1 événement de lecture."
+msgstr[1] "%1 événements de lecture."
+
+#: aleph_bo_book_sync.lua aleph_bo_highlight_summary.lua
+msgid "Highlights synced: %1 uploaded, %2 applied, %3 deleted."
+msgstr "Surlignages synchronisés : %1 envoyés, %2 appliqués, %3 supprimés."
+
+#: aleph_bo_book_sync.lua aleph_bo_controller.lua aleph_bo_sweep.lua
+msgid "BookOrbit server needs an update for two-way highlights."
+msgstr "Le serveur BookOrbit doit être mis à jour pour les surlignages dans les deux sens."
+
+#: aleph_bo_book_sync.lua aleph_bo_sweep.lua
+msgid "Two-way highlight and bookmark sync is disabled."
+msgstr "La synchronisation des surlignages et signets dans les deux sens est désactivée."
+
+#: aleph_bo_book_sync.lua
+msgid "Progress was not changed."
+msgstr "La progression n’a pas été modifiée."
+
+#: aleph_bo_book_sync.lua
+msgid "Some uploads failed and will retry on the next sync."
+msgstr "Certains envois ont échoué et seront réessayés à la prochaine synchronisation."
+
+#: aleph_bo_book_sync.lua
+msgid "Book synced"
+msgstr "Livre synchronisé"
+
+#: aleph_bo_book_sync.lua
+msgid "BookOrbit sync is already running"
+msgstr "La synchronisation BookOrbit est déjà en cours"
+
+#: aleph_bo_book_sync.lua
+msgid "Sign in to BookOrbit first"
+msgstr "Connectez-vous d’abord à BookOrbit"
+
+#: aleph_bo_bookmarks.lua aleph_bookmarks.lua
+msgid "in %1"
+msgstr "dans %1"
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: too many syncs are waiting. Connect to Wi-Fi and sync before closing more books."
+msgstr "BookOrbit : trop de synchronisations en attente. Connectez-vous au Wi-Fi et synchronisez avant de fermer d’autres livres."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit could not save a sync"
+msgstr "BookOrbit n’a pas pu enregistrer une synchronisation"
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: many syncs are waiting. Connect to Wi-Fi soon to send them."
+msgstr "BookOrbit : de nombreuses synchronisations attendent. Connectez-vous bientôt au Wi-Fi pour les envoyer."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: changes for a book wait until that book is on this device."
+msgstr "BookOrbit : les modifications d’un livre attendent qu’il soit sur cet appareil."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: a book's sync keeps failing and was set aside. Open the book and use Sync to try again."
+msgstr "BookOrbit : la synchronisation d’un livre échoue sans cesse et a été mise de côté. Ouvrez le livre et utilisez Synchroniser pour réessayer."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: waiting for another sync to finish"
+msgstr "BookOrbit : attente de la fin d’une autre synchronisation"
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: this book's data could not be read."
+msgstr "BookOrbit : impossible de lire les données de ce livre."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: the open book changed. Sync again."
+msgstr "BookOrbit : le livre ouvert a changé. Synchronisez à nouveau."
+
+#: aleph_bo_controller.lua
+msgid "Sign in to BookOrbit first: Settings > Library > BookOrbit sync."
+msgstr "Connectez-vous d’abord à BookOrbit : Réglages > Bibliothèque > Synchronisation BookOrbit."
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: %1 highlight(s) updated"
+msgstr "BookOrbit : %1 surlignage(s) mis à jour"
+
+#: aleph_bo_controller.lua
+msgid "BookOrbit: %1 bookmark(s) updated"
+msgstr "BookOrbit : %1 signet(s) mis à jour"
+
+#: aleph_bo_highlight_summary.lua
+msgid "Failed: %1. Skipped: %2."
+msgstr "Échecs : %1. Ignorés : %2."
+
+#: aleph_bo_highlight_summary.lua
+msgid "Bookmarks: %1 uploaded, %2 applied, %3 deleted."
+msgstr "Signets : %1 envoyés, %2 appliqués, %3 supprimés."
+
+#: aleph_bo_highlight_summary.lua
+msgid "Bookmarks failed: %1."
+msgstr "Signets en échec : %1."
+
+#: aleph_bo_highlight_summary.lua
+msgid "%1 closed book(s) updated."
+msgstr "%1 livre(s) fermé(s) mis à jour."
+
+#: aleph_bo_highlight_summary.lua
+msgid "%1 book(s) skipped: the copy on this device is a different file from the one in BookOrbit."
+msgstr "%1 livre(s) ignoré(s) : la copie sur cet appareil est un autre fichier que celui de BookOrbit."
+
+#: aleph_bo_highlight_summary.lua
+msgid "none"
+msgstr "aucun"
+
+#: aleph_bo_progress_sync.lua
+msgid "Could not sync progress with BookOrbit"
+msgstr "Impossible de synchroniser la progression avec BookOrbit"
+
+#: aleph_bo_progress_sync.lua
+msgid "Now at %1, from %2"
+msgstr "Maintenant à %1, depuis %2"
+
+#: aleph_bo_progress_sync.lua
+msgid "Now at %1"
+msgstr "Maintenant à %1"
+
+#: aleph_bo_progress_sync.lua
+msgid "No book is open"
+msgstr "Aucun livre n’est ouvert"
+
+#: aleph_bo_progress_sync.lua
+msgid "The open book changed. Sync again"
+msgstr "Le livre ouvert a changé. Synchronisez à nouveau"
+
+#: aleph_bo_progress_sync.lua
+msgid "Could not check BookOrbit's position"
+msgstr "Impossible de vérifier la position dans BookOrbit"
+
+#: aleph_bo_progress_sync.lua
+msgid "Kept your place. BookOrbit is further ahead."
+msgstr "Votre position est conservée. BookOrbit est plus loin."
+
+#: aleph_bo_progress_sync.lua
+msgid "Progress sent to BookOrbit"
+msgstr "Progression envoyée à BookOrbit"
+
+#: aleph_bo_progress_sync.lua
+msgid "BookOrbit has no position for this book yet"
+msgstr "BookOrbit n’a pas encore de position pour ce livre"
+
+#: aleph_bo_progress_sync.lua
+msgid "Already in sync"
+msgstr "Déjà synchronisé"
+
+#: aleph_bo_progress_sync.lua
+msgid "Not available"
+msgstr "Non disponible"
+
+#: aleph_bo_progress_sync.lua aleph_settings_page.lua aleph_sync_status.lua
+msgid "Never"
+msgstr "Jamais"
+
+#: aleph_bo_settings.lua
+msgid "Last sync did not work (%1): %2"
+msgstr "La dernière synchronisation n’a pas marché (%1) : %2"
+
+#: aleph_bo_settings.lua
+msgid "Last sync: %1"
+msgstr "Dernière synchronisation : %1"
+
+#: aleph_bo_settings.lua
+msgid "Not synced yet"
+msgstr "Pas encore synchronisé"
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit account"
+msgstr "Compte BookOrbit"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Not signed in"
+msgstr "Non connecté"
+
+#: aleph_bo_settings.lua
+msgid "Sync with BookOrbit"
+msgstr "Synchroniser avec BookOrbit"
+
+#: aleph_bo_settings.lua
+msgid "Place, status and stars of the books BookOrbit knows"
+msgstr "Position, statut et étoiles des livres connus de BookOrbit"
+
+#: aleph_bo_settings.lua aleph_night.lua aleph_settings_page.lua
+msgid "Off"
+msgstr "Désactivé"
+
+#: aleph_bo_settings.lua aleph_board_widgets_stats.lua aleph_reader_sheet.lua main.lua
+msgid "Sync now"
+msgstr "Synchroniser maintenant"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Check the server's certificate"
+msgstr "Vérifier le certificat du serveur"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Off: the server is not verified"
+msgstr "Désactivé : le serveur n'est pas vérifié"
+
+#: aleph_bo_settings.lua aleph_night.lua aleph_settings_page.lua
+msgid "On"
+msgstr "Activé"
+
+#: aleph_bo_settings.lua
+msgid "Sign out of BookOrbit"
+msgstr "Se déconnecter de BookOrbit"
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit sync"
+msgstr "Synchronisation BookOrbit"
+
+#: aleph_bo_settings.lua
+msgid "Your place in a book, its status and its stars go both ways with BookOrbit, for the books BookOrbit has (the same file). Sign in with the KOReader account made in BookOrbit under Settings → KOReader. While it is on, Aleph's Dropbox sync leaves books alone; reading goals and statistics still use Dropbox. Highlights, notes and reading time will follow in later updates."
+msgstr "Votre position dans un livre, son statut et ses étoiles circulent dans les deux sens avec BookOrbit, pour les livres que BookOrbit possède (le même fichier). Connectez-vous avec le compte KOReader créé dans BookOrbit sous Réglages → KOReader. Tant qu’elle est activée, la synchronisation Dropbox d’Aleph laisse les livres de côté ; les objectifs et les statistiques de lecture passent toujours par Dropbox. Surlignages, notes et temps de lecture arriveront dans de prochaines mises à jour."
+
+#: aleph_bo_settings.lua
+msgid "That is not a server address. Example: https://books.example.com"
+msgstr "Ce n’est pas une adresse de serveur. Exemple : https://books.example.com"
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit: checking the account…"
+msgstr "BookOrbit : vérification du compte…"
+
+#: aleph_bo_settings.lua aleph_webdav_connect.lua
+msgid "Certificate not checked"
+msgstr "Certificat non vérifié"
+
+#: aleph_bo_settings.lua aleph_webdav_connect.lua
+msgid "The server's certificate could not be checked (a home server often has its own). Connect anyway? Only do this for a server you know."
+msgstr "Le certificat du serveur n’a pas pu être vérifié (un serveur domestique a souvent le sien). Se connecter quand même ? Faites-le seulement pour un serveur que vous connaissez."
+
+#: aleph_bo_settings.lua aleph_webdav_connect.lua
+msgid "Connect anyway"
+msgstr "Se connecter quand même"
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit did not accept that username or password. Use the KOReader account from BookOrbit's Settings → KOReader."
+msgstr "BookOrbit n’a pas accepté cet identifiant ou ce mot de passe. Utilisez le compte KOReader de Réglages → KOReader dans BookOrbit."
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit could not be reached (%1). Check the address and that the server is on."
+msgstr "BookOrbit est injoignable (%1). Vérifiez l’adresse et que le serveur est allumé."
+
+#: aleph_bo_settings.lua
+msgid "Signed in to BookOrbit as %1. Sync is on."
+msgstr "Connecté à BookOrbit en tant que %1. La synchronisation est activée."
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit's address"
+msgstr "Adresse de BookOrbit"
+
+#: aleph_bo_settings.lua aleph_goal_page.lua
+msgid "Next"
+msgstr "Suivant"
+
+#: aleph_bo_settings.lua
+msgid "KOReader username in BookOrbit"
+msgstr "Identifiant KOReader dans BookOrbit"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Username"
+msgstr "Nom d'utilisateur"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Password"
+msgstr "Mot de passe"
+
+#: aleph_bo_settings.lua
+msgid "Sign in"
+msgstr "Se connecter"
+
+#: aleph_bo_settings.lua
+msgid "BookOrbit sync waits for Wi-Fi"
+msgstr "La synchronisation BookOrbit attend le Wi-Fi"
+
+#: aleph_bo_settings.lua
+msgid "KOReader does not turn Wi-Fi on by itself, so BookOrbit syncs only while Wi-Fi is on. To sync whenever needed, set KOReader's Network → Action when Wi-Fi is off to Turn on."
+msgstr "KOReader n’allume pas le Wi-Fi tout seul : BookOrbit ne se synchronise donc que Wi-Fi allumé. Pour synchroniser dès que nécessaire, dans Réseau de KOReader, réglez Action quand le Wi-Fi est éteint sur Allumer."
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Turn off the certificate check?"
+msgstr "Désactiver la vérification du certificat ?"
+
+#: aleph_bo_settings.lua aleph_settings_page.lua
+msgid "Only for a server of your own with its own certificate. Without the check, someone on the same network could pose as your server and read your password."
+msgstr "Uniquement pour votre propre serveur avec son propre certificat. Sans vérification, quelqu'un sur le même réseau pourrait se faire passer pour votre serveur et lire votre mot de passe."
+
+#: aleph_bo_settings.lua aleph_gr.lua aleph_settings_page.lua
+msgid "Turn off"
+msgstr "Désactiver"
+
+#: aleph_bo_settings.lua
+msgid "Sign out of BookOrbit?"
+msgstr "Se déconnecter de BookOrbit ?"
+
+#: aleph_bo_settings.lua
+msgid "Sync with BookOrbit stops on this e-reader. Your books and what was synced stay as they are."
+msgstr "La synchronisation avec BookOrbit s’arrête sur cette liseuse. Vos livres et ce qui a été synchronisé restent tels quels."
+
+#: aleph_bo_settings.lua
+msgid "Sign out"
+msgstr "Se déconnecter"
+
+#: aleph_bo_sweep.lua
+msgid "Sync stopped"
+msgstr "Synchronisation arrêtée"
+
+#: aleph_bo_sweep.lua
+msgid "What synced so far is kept. The rest syncs next time."
+msgstr "Ce qui est déjà synchronisé est conservé. Le reste se synchronise la prochaine fois."
+
+#: aleph_bo_sweep.lua
+msgid "Sign-in failed"
+msgstr "La connexion a échoué"
+
+#: aleph_bo_sweep.lua
+msgid "Check your KOReader login in BookOrbit: Settings, KOReader."
+msgstr "Vérifiez votre accès KOReader dans BookOrbit : Réglages, KOReader."
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sign-in failed"
+msgstr "La connexion à BookOrbit a échoué"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit is not reachable"
+msgstr "BookOrbit est injoignable"
+
+#: aleph_bo_sweep.lua
+msgid "Check the connection and try again."
+msgstr "Vérifiez la connexion et réessayez."
+
+#: aleph_bo_sweep.lua
+msgid "The server could not finish the sync"
+msgstr "Le serveur n’a pas pu terminer la synchronisation"
+
+#: aleph_bo_sweep.lua
+msgid "Try again in a moment."
+msgstr "Réessayez dans un instant."
+
+#: aleph_bo_sweep.lua
+msgid "Highlights updated: %1 applied, %2 deleted, %3 closed book(s)."
+msgstr "Surlignages mis à jour : %1 appliqués, %2 supprimés, %3 livre(s) fermé(s)."
+
+#: aleph_bo_sweep.lua
+msgid "Some books failed and will retry on the next sync."
+msgstr "Certains livres ont échoué et seront réessayés à la prochaine synchronisation."
+
+#: aleph_bo_sweep.lua
+msgid "Books rechecked"
+msgstr "Livres revérifiés"
+
+#: aleph_bo_sweep.lua
+msgid "Library synced"
+msgstr "Bibliothèque synchronisée"
+
+#: aleph_bo_sweep.lua
+msgid "books matched"
+msgstr "livres reconnus"
+
+#: aleph_bo_sweep.lua
+msgid "reading events"
+msgstr "événements de lecture"
+
+#: aleph_bo_sweep.lua
+msgid "highlights"
+msgstr "surlignages"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sync: reading local library (%1)"
+msgstr "Synchronisation BookOrbit : lecture de la bibliothèque locale (%1)"
+
+#: aleph_bo_sweep.lua
+msgid "Reading library"
+msgstr "Lecture de la bibliothèque"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sync: matching books..."
+msgstr "Synchronisation BookOrbit : reconnaissance des livres..."
+
+#: aleph_bo_sweep.lua
+msgid "Matching books"
+msgstr "Reconnaissance des livres"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sync: uploading reading data (%1/%2)"
+msgstr "Synchronisation BookOrbit : envoi des données de lecture (%1/%2)"
+
+#: aleph_bo_sweep.lua
+msgid "Reading data %1/%2"
+msgstr "Données de lecture %1/%2"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sync: checking books (%1/%2)"
+msgstr "Synchronisation BookOrbit : vérification des livres (%1/%2)"
+
+#: aleph_bo_sweep.lua
+msgid "Checking %1/%2"
+msgstr "Vérification %1/%2"
+
+#: aleph_bo_sweep.lua
+msgid "BookOrbit sync: syncing highlights (%1/%2)"
+msgstr "Synchronisation BookOrbit : synchronisation des surlignages (%1/%2)"
+
+#: aleph_bo_sweep.lua
+msgid "Highlights %1/%2"
+msgstr "Surlignages %1/%2"
+
+#: aleph_bo_sweep.lua
+msgid "A sync is already running"
+msgstr "Une synchronisation est déjà en cours"
+
+#: aleph_bo_sweep.lua
+msgid "Syncing this book first. Try again shortly."
+msgstr "Synchronisation de ce livre d’abord. Réessayez dans un instant."
+
+#: aleph_bo_sweep.lua
+msgid "Sign in to BookOrbit first."
+msgstr "Connectez-vous d’abord à BookOrbit."
+
+#: aleph_bo_sweep.lua
+msgid "Rechecking every book against BookOrbit. This may take a while."
+msgstr "Revérification de chaque livre avec BookOrbit. Cela peut prendre un moment."
+
+#: aleph_bo_sweep.lua
+msgid "Syncing to BookOrbit. This may take a while on first run."
+msgstr "Synchronisation avec BookOrbit. La première fois, cela peut prendre un moment."
+
+#: aleph_bo_sweep.lua
+msgid "Rechecking"
+msgstr "Revérification"
+
+#: aleph_bo_sweep.lua
+msgid "Starting"
+msgstr "Démarrage"
+
+#: aleph_bo_sync_sheet.lua
+msgid "BookOrbit: %1 (%2 of %3)"
+msgstr "BookOrbit : %1 (%2 sur %3)"
+
+#: aleph_bo_sync_sheet.lua
+msgid "BookOrbit: %1"
+msgstr "BookOrbit : %1"
 
 #: aleph_board_colour.lua aleph_bookmark_colors.lua
 msgid "Yellow"
@@ -869,12 +1629,8 @@ msgstr "Bon après-midi, %1"
 msgid "Good evening, %1"
 msgstr "Bonsoir, %1"
 
-#: aleph_board_data.lua aleph_board_widgets.lua aleph_bookends.lua
+#: aleph_board_data.lua aleph_board_widgets_stats.lua aleph_bookends.lua aleph_year_books.lua
 msgid "%1 min"
-msgstr ""
-
-#: aleph_board_data.lua aleph_board_decor.lua aleph_board_widgets.lua
-msgid "%1 h"
 msgstr ""
 
 #: aleph_board_data.lua
@@ -925,7 +1681,7 @@ msgstr "Fin %1 %2"
 msgid "<1%"
 msgstr ""
 
-#: aleph_board_data.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_browser.lua
+#: aleph_board_data.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_board_widgets_stats.lua aleph_browser.lua
 msgid "Today"
 msgstr "Aujourd'hui"
 
@@ -1095,7 +1851,7 @@ msgstr "Lumière à %1 %"
 msgid "today"
 msgstr "aujourd'hui"
 
-#: aleph_board_decor.lua aleph_board_widgets.lua
+#: aleph_board_decor.lua aleph_board_widgets_stats.lua
 msgid "since %1"
 msgstr "depuis %1"
 
@@ -1223,7 +1979,7 @@ msgstr[1] "%1 jours sans être ouvert"
 msgid "Open"
 msgstr "Ouvrir"
 
-#: aleph_board_decor.lua aleph_board_widgets.lua
+#: aleph_board_decor.lua aleph_board_widgets_stats.lua aleph_year_books.lua
 msgid "%1 book"
 msgid_plural "%1 books"
 msgstr[0] "%1 livre"
@@ -1235,7 +1991,7 @@ msgid_plural "%1 more never opened, %2 MB in all"
 msgstr[0] "%1 autre jamais ouvert, %2 Mo en tout"
 msgstr[1] "%1 autres jamais ouverts, %2 Mo en tout"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_more.lua
 msgid "Finish forecast"
 msgstr "Prévision de fin"
 
@@ -1243,7 +1999,7 @@ msgstr "Prévision de fin"
 msgid "When your book ends at your pace"
 msgstr "Quand vous finirez votre livre à votre rythme"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Year in reading"
 msgstr "Année de lecture"
 
@@ -1251,7 +2007,7 @@ msgstr "Année de lecture"
 msgid "One square a day for a whole year"
 msgstr "Un carré par jour pendant toute une année"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Time read"
 msgstr "Temps de lecture"
 
@@ -1259,7 +2015,7 @@ msgstr "Temps de lecture"
 msgid "The hours you read each month this year"
 msgstr "Les heures lues chaque mois cette année"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Books and pages"
 msgstr "Livres et pages"
 
@@ -1279,7 +2035,7 @@ msgstr "En avance ou en retard sur votre objectif annuel"
 msgid "Brightness and warmth steppers"
 msgstr "Réglages de luminosité et de chaleur"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_more.lua
 msgid "Word of the day"
 msgstr "Mot du jour"
 
@@ -1291,13 +2047,17 @@ msgstr "Un mot que vous avez cherché, en contexte"
 msgid "Browse and download books from your Calibre-Web"
 msgstr "Parcourez et téléchargez les livres de votre Calibre-Web"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua aleph_games_page.lua aleph_settings_page.lua
-msgid "Games"
-msgstr "Jeux"
-
 #: aleph_board_edit.lua
 msgid "Your installed games, a tap away"
 msgstr "Vos jeux installés, à portée de doigt"
+
+#: aleph_board_edit.lua
+msgid "Book news headlines from The Booksheet"
+msgstr "Les gros titres de l’actualité du livre de The Booksheet"
+
+#: aleph_board_edit.lua
+msgid "Battery left, and what drains it"
+msgstr "Batterie restante, et ce qui la vide"
 
 #: aleph_board_edit.lua
 msgid "Your Olympus companion, in colour"
@@ -1307,7 +2067,7 @@ msgstr "Votre compagnon Olympus, en couleur"
 msgid "Wi-Fi, light, night mode and more: you choose the buttons"
 msgstr "Wi-Fi, lumière, mode nuit et plus : vous choisissez les boutons"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Goals"
 msgstr "Objectifs"
 
@@ -1355,7 +2115,7 @@ msgstr "Objectif du mois"
 msgid "Books finished this month"
 msgstr "Livres terminés ce mois-ci"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Monthly challenge"
 msgstr "Défi du mois"
 
@@ -1363,7 +2123,7 @@ msgstr "Défi du mois"
 msgid "One challenge a month, chosen for how you read"
 msgstr "Un défi par mois, choisi selon votre façon de lire"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Reading rhythm"
 msgstr "Rythme de lecture"
 
@@ -1371,7 +2131,7 @@ msgstr "Rythme de lecture"
 msgid "The last 14 days, and how steady you are"
 msgstr "Les 14 derniers jours, et votre régularité"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Hours read"
 msgstr "Heures de lecture"
 
@@ -1379,7 +2139,7 @@ msgstr "Heures de lecture"
 msgid "All the hours you have read on this device"
 msgstr "Toutes les heures lues sur cet appareil"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Year projection"
 msgstr "Projection de l'année"
 
@@ -1387,7 +2147,7 @@ msgstr "Projection de l'année"
 msgid "Books, pages and hours by the end of the year"
 msgstr "Livres, pages et heures d'ici la fin de l'année"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Diversity score"
 msgstr "Score de diversité"
 
@@ -1399,7 +2159,7 @@ msgstr "La variété de vos lectures : genres, auteurs, époques, langues"
 msgid "A card of reading challenges, filled as you finish books"
 msgstr "Une grille de défis de lecture, remplie à mesure que vous terminez des livres"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Reading DNA"
 msgstr "ADN de lecteur"
 
@@ -1407,7 +2167,7 @@ msgstr "ADN de lecteur"
 msgid "What kind of reader you are, in five traits"
 msgstr "Quel lecteur vous êtes, en cinq traits"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "Reading records"
 msgstr "Records de lecture"
 
@@ -1479,7 +2239,7 @@ msgstr "Série"
 msgid "Days in a row, and your best"
 msgstr "Jours d'affilée, et votre record"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets.lua aleph_board_widgets_stats.lua
 msgid "This week"
 msgstr "Cette semaine"
 
@@ -1511,7 +2271,7 @@ msgstr "Étagère de votre bibliothèque"
 msgid "One collection, genre, series or author"
 msgstr "Une collection, un genre, une série ou un auteur"
 
-#: aleph_board_edit.lua aleph_board_widgets.lua
+#: aleph_board_edit.lua aleph_board_widgets_stats.lua
 msgid "A year ago"
 msgstr "Il y a un an"
 
@@ -1760,6 +2520,14 @@ msgstr "Horloge littéraire"
 msgid "The time in a line from a book, each minute"
 msgstr "L'heure dans une phrase d'un livre, chaque minute"
 
+#: aleph_board_edit.lua aleph_picture_widget.lua aleph_pins.lua
+msgid "Picture"
+msgstr "Image"
+
+#: aleph_board_edit.lua
+msgid "A picture of your own from this device"
+msgstr "Une image à vous, depuis cet appareil"
+
 #: aleph_board_edit.lua
 msgid "Analog clock"
 msgstr "Horloge analogique"
@@ -1780,10 +2548,6 @@ msgstr "La lune de ce soir"
 msgid "New"
 msgstr "Nouveau"
 
-#: aleph_board_edit.lua aleph_browser.lua aleph_detail.lua aleph_list_data.lua
-msgid "Reading"
-msgstr "Lecture"
-
 #: aleph_board_edit.lua aleph_settings_page.lua
 msgid "Stats"
 msgstr "Statistiques"
@@ -1797,8 +2561,38 @@ msgid "Widget colour"
 msgstr "Couleur du widget"
 
 #: aleph_board_edit.lua
+msgid "There is not enough room on this page to put it there."
+msgstr "Il n’y a pas assez de place sur cette page pour le mettre là."
+
+#: aleph_board_edit.lua
+msgid "It can't go further that way."
+msgstr "Il ne peut pas aller plus loin dans ce sens."
+
+#: aleph_board_edit.lua
 msgid "There is not enough room on this page for that size."
 msgstr "Il n'y a pas assez de place sur cette page pour cette taille."
+
+#: aleph_board_edit.lua
+msgid "This widget cannot be smaller."
+msgstr "Ce widget ne peut pas être plus petit."
+
+#: aleph_board_edit.lua
+msgid "This widget cannot be larger."
+msgstr "Ce widget ne peut pas être plus grand."
+
+#: aleph_board_edit.lua aleph_board_pages.lua
+msgid "Empty"
+msgstr "Vide"
+
+#: aleph_board_edit.lua aleph_board_pages.lua
+msgid "%1 widget"
+msgid_plural "%1 widgets"
+msgstr[0] "%1 widget"
+msgstr[1] "%1 widgets"
+
+#: aleph_board_edit.lua
+msgid "Move this widget to"
+msgstr "Déplacer ce widget vers"
 
 #: aleph_board_edit.lua
 msgid "%1 is full. Remove a widget there first."
@@ -1812,6 +2606,20 @@ msgstr "Déplacé vers %1."
 msgid "This page is full. Remove a widget first, or add it on another page."
 msgstr "Cette page est pleine. Retirez d'abord un widget, ou ajoutez-le sur une autre page."
 
+#: aleph_board_edit.lua aleph_board_pages.lua
+msgid "Home has %1 pages, the most it can have."
+msgstr "L'accueil a %1 pages, le maximum possible."
+
+#: aleph_board_edit.lua
+msgid "Remove %1?"
+msgstr "Supprimer %1 ?"
+
+#: aleph_board_edit.lua
+msgid "Its widget goes with it."
+msgid_plural "Its %1 widgets go with it."
+msgstr[0] "Son widget part avec elle."
+msgstr[1] "Ses %1 widgets partent avec elle."
+
 #: aleph_board_edit.lua
 msgid "Rename this page"
 msgstr "Renommer cette page"
@@ -1819,6 +2627,10 @@ msgstr "Renommer cette page"
 #: aleph_board_edit.lua
 msgid "Empty: its usual name"
 msgstr "Vide : son nom habituel"
+
+#: aleph_board_edit.lua
+msgid "There is no earlier layout to go back to."
+msgstr "Il n’y a pas de disposition antérieure à rétablir."
 
 #: aleph_board_host.lua aleph_bookends_page.lua aleph_goodreads_import.lua aleph_library_view.lua aleph_pins.lua aleph_wallpaper.lua
 msgid "Done"
@@ -1847,6 +2659,18 @@ msgid "saved %1"
 msgstr "enregistré %1"
 
 #: aleph_board_host.lua
+msgid "Let it flow"
+msgstr "Le laisser suivre l’ordre"
+
+#: aleph_board_host.lua aleph_bookmarks.lua aleph_browser.lua aleph_choice.lua aleph_color_wheel.lua aleph_confirm.lua aleph_input.lua aleph_webdav_connect.lua
+msgid "Cancel"
+msgstr "Annuler"
+
+#: aleph_board_host.lua
+msgid "Tap where it should go"
+msgstr "Touchez où il doit aller"
+
+#: aleph_board_host.lua
 msgid "Add widget"
 msgstr "Ajouter un widget"
 
@@ -1854,7 +2678,7 @@ msgstr "Ajouter un widget"
 msgid "Add wallpaper"
 msgstr "Ajouter un fond d'écran"
 
-#: aleph_board_host.lua aleph_board_pages.lua aleph_board_widgets.lua aleph_browser.lua aleph_detail.lua aleph_page_browser.lua aleph_reader_sheet.lua
+#: aleph_board_host.lua aleph_board_pages.lua aleph_board_widgets_stats.lua aleph_browser.lua aleph_detail.lua aleph_page_browser.lua aleph_reader_sheet.lua
 msgid "Pages"
 msgstr "Pages"
 
@@ -1870,13 +2694,31 @@ msgstr "En cours"
 msgid "Wide"
 msgstr "Large"
 
+#: aleph_board_host.lua aleph_bookends.lua aleph_pins.lua
+msgid "Page"
+msgstr "Page"
+
+#: aleph_board_host.lua
+msgctxt "Home widget"
+msgid "Auto"
+msgstr "Auto"
+
 #: aleph_board_host.lua
 msgid "Size"
 msgstr "Taille"
 
-#: aleph_board_host.lua aleph_bookends.lua aleph_pins.lua
-msgid "Page"
-msgstr "Page"
+#: aleph_board_host.lua
+msgid "Width"
+msgstr "Largeur"
+
+#: aleph_board_host.lua
+msgid "Height"
+msgstr "Hauteur"
+
+#: aleph_board_host.lua
+msgctxt "Home widget"
+msgid "Move"
+msgstr "Déplacer"
 
 #: aleph_board_host.lua aleph_bookends_page.lua aleph_settings_page.lua
 msgid "Colour"
@@ -1895,16 +2737,6 @@ msgid "%1 widgets · %2 new"
 msgstr "%1 widgets · %2 nouveaux"
 
 #: aleph_board_pages.lua
-msgid "Empty"
-msgstr "Vide"
-
-#: aleph_board_pages.lua
-msgid "%1 widget"
-msgid_plural "%1 widgets"
-msgstr[0] "%1 widget"
-msgstr[1] "%1 widgets"
-
-#: aleph_board_pages.lua
 msgid "On screen"
 msgstr "À l'écran"
 
@@ -1921,8 +2753,48 @@ msgid "Rename"
 msgstr "Renommer"
 
 #: aleph_board_pages.lua
+msgid "Add a page"
+msgstr "Ajouter une page"
+
+#: aleph_board_pages.lua
 msgid "Reset all pages"
 msgstr "Réinitialiser toutes les pages"
+
+#: aleph_board_pages.lua
+msgid "Let all flow"
+msgstr "Tout remettre en ordre"
+
+#: aleph_board_pages.lua
+msgid "Undo placement"
+msgstr "Annuler le placement"
+
+#: aleph_board_pages.lua
+msgid "Let all widgets flow"
+msgstr "Remettre tous les widgets en ordre"
+
+#: aleph_board_pages.lua
+msgid "Undo free placement"
+msgstr "Annuler le placement libre"
+
+#: aleph_board_pages.lua
+msgid "Let all widgets flow?"
+msgstr "Remettre tous les widgets en ordre ?"
+
+#: aleph_board_pages.lua
+msgid "Every widget you placed on any page goes back to flowing in its order. Widgets, sizes, colours and pages stay."
+msgstr "Chaque widget que vous avez placé, sur n’importe quelle page, reprend sa place dans l’ordre. Les widgets, tailles, couleurs et pages restent."
+
+#: aleph_board_pages.lua
+msgid "Undo free placement?"
+msgstr "Annuler le placement libre ?"
+
+#: aleph_board_pages.lua
+msgid "Home goes back to how it was before you placed the first widget on this screen layout. Changes made since then, on any page, are undone too."
+msgstr "L’accueil redevient tel qu’il était avant que vous placiez le premier widget sur cette disposition d’écran. Les changements faits depuis, sur toutes les pages, sont aussi annulés."
+
+#: aleph_board_pages.lua
+msgid "Undo"
+msgstr "Annuler"
 
 #: aleph_board_pages.lua
 msgid "Reset all pages?"
@@ -1940,6 +2812,10 @@ msgstr "Accueil"
 msgid "Insights"
 msgstr "Statistiques"
 
+#: aleph_board_store.lua aleph_library_view.lua aleph_search.lua aleph_xr_page.lua
+msgid "Page %1"
+msgstr "Page %1"
+
 #: aleph_board_util.lua
 msgid "%1 days ago"
 msgstr "il y a %1 jours"
@@ -1947,10 +2823,6 @@ msgstr "il y a %1 jours"
 #: aleph_board_widgets.lua
 msgid "Continue reading · %1 of %2"
 msgstr "Continuer la lecture · %1 sur %2"
-
-#: aleph_board_widgets.lua aleph_bookends.lua aleph_detail.lua aleph_library_view.lua aleph_list_data.lua
-msgid "%1 left"
-msgstr "%1 restant"
 
 #: aleph_board_widgets.lua
 msgid "Three picks from your library"
@@ -1996,7 +2868,7 @@ msgstr "Télécharger"
 msgid "%1 / %2"
 msgstr ""
 
-#: aleph_board_widgets.lua aleph_settings_page.lua
+#: aleph_board_widgets.lua aleph_board_widgets_stats.lua aleph_settings_page.lua
 msgid "days"
 msgstr "jours"
 
@@ -2004,7 +2876,7 @@ msgstr "jours"
 msgid "Read today"
 msgstr "Lu aujourd'hui"
 
-#: aleph_board_widgets.lua
+#: aleph_board_widgets.lua aleph_board_widgets_stats.lua
 msgid "best %1"
 msgstr "meilleur jour : %1"
 
@@ -2012,7 +2884,7 @@ msgstr "meilleur jour : %1"
 msgid "Nothing yet"
 msgstr "Rien pour l'instant"
 
-#: aleph_board_widgets.lua aleph_settings_page.lua
+#: aleph_board_widgets.lua aleph_board_widgets_stats.lua aleph_settings_page.lua
 msgid "min"
 msgstr ""
 
@@ -2052,7 +2924,7 @@ msgstr "Objectif atteint · en voie d'atteindre %1"
 msgid "on pace for %1"
 msgstr "en voie d'atteindre %1"
 
-#: aleph_board_widgets.lua
+#: aleph_board_widgets.lua aleph_board_widgets_stats.lua
 msgid "Goal met"
 msgstr "Objectif atteint"
 
@@ -2095,46 +2967,6 @@ msgstr " sur %1 livres"
 #: aleph_board_widgets.lua
 msgid " of %1"
 msgstr " sur %1"
-
-#: aleph_board_widgets.lua
-msgid "Less"
-msgstr "Moins"
-
-#: aleph_board_widgets.lua aleph_bookmarks.lua aleph_highlight.lua aleph_page_browser.lua
-msgid "More"
-msgstr "Plus"
-
-#: aleph_board_widgets.lua
-msgid "Your reading days fill in here"
-msgstr "Vos jours de lecture se remplissent ici"
-
-#: aleph_board_widgets.lua
-msgid "Best day"
-msgstr "Meilleur jour"
-
-#: aleph_board_widgets.lua aleph_settings_page.lua
-msgid "%1 days"
-msgstr "%1 jours"
-
-#: aleph_board_widgets.lua
-msgid "Past %1 months"
-msgstr "%1 derniers mois"
-
-#: aleph_board_widgets.lua aleph_list_data.lua
-msgid "read"
-msgstr "lu"
-
-#: aleph_board_widgets.lua
-msgid "best streak"
-msgstr "meilleure série"
-
-#: aleph_board_widgets.lua
-msgid "a reading day"
-msgstr "un jour de lecture"
-
-#: aleph_board_widgets.lua
-msgid "%1 days read"
-msgstr "%1 jours de lecture"
 
 #: aleph_board_widgets.lua
 msgid "All %1"
@@ -2230,7 +3062,7 @@ msgstr "de vos livres"
 msgid "Title, author"
 msgstr "Titre, auteur"
 
-#: aleph_board_widgets.lua
+#: aleph_board_widgets.lua aleph_year_books.lua
 msgid "Books"
 msgstr "Livres"
 
@@ -2263,392 +3095,464 @@ msgid "Most at %1"
 msgstr "Surtout à %1"
 
 #: aleph_board_widgets.lua
-msgid "Your records appear as you read on this device."
-msgstr "Vos records apparaissent à mesure que vous lisez sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "longest session"
-msgstr "séance la plus longue"
-
-#: aleph_board_widgets.lua
-msgid "pages an hour"
-msgstr "pages par heure"
-
-#: aleph_board_widgets.lua
-msgid "average session"
-msgstr "séance moyenne"
-
-#: aleph_board_widgets.lua
-msgid "sessions"
-msgstr "séances"
-
-#: aleph_board_widgets.lua
-msgid "Pages today"
-msgstr "Pages aujourd'hui"
-
-#: aleph_board_widgets.lua
-msgid "page"
-msgid_plural "pages"
-msgstr[0] "page"
-msgstr[1] "pages"
-
-#: aleph_board_widgets.lua
-msgid "day"
-msgid_plural "days"
-msgstr[0] "jour"
-msgstr[1] "jours"
-
-#: aleph_board_widgets.lua
-msgid "Week"
-msgstr "Semaine"
-
-#: aleph_board_widgets.lua
-msgid "book"
-msgid_plural "books"
-msgstr[0] "livre"
-msgstr[1] "livres"
-
-#: aleph_board_widgets.lua
-msgid "Set your daily, weekly, monthly and yearly goals in Settings > Profile."
-msgstr "Fixez vos objectifs du jour, de la semaine, du mois et de l'année dans Réglages > Profil."
-
-#: aleph_board_widgets.lua
-msgid "Set a daily goal in Settings > Profile."
-msgstr "Fixez un objectif du jour dans Réglages > Profil."
-
-#: aleph_board_widgets.lua
-msgid "%1 min to go"
-msgstr "encore %1 min"
-
-#: aleph_board_widgets.lua
-msgid "Set a daily pages goal in Settings > Profile."
-msgstr "Fixez un objectif quotidien de pages dans Réglages > Profil."
-
-#: aleph_board_widgets.lua
-msgid "%1 page to go"
-msgid_plural "%1 pages to go"
-msgstr[0] "%1 page restante"
-msgstr[1] "%1 pages restantes"
-
-#: aleph_board_widgets.lua
-msgid "Set a weekly goal in Settings > Profile."
-msgstr "Fixez un objectif de la semaine dans Réglages > Profil."
-
-#: aleph_board_widgets.lua
-msgid "%1 day to go"
-msgid_plural "%1 days to go"
-msgstr[0] "encore %1 jour"
-msgstr[1] "encore %1 jours"
-
-#: aleph_board_widgets.lua
-msgid "Set a monthly goal in Settings > Profile."
-msgstr "Fixez un objectif du mois dans Réglages > Profil."
-
-#: aleph_board_widgets.lua
-msgid "%1 book to go"
-msgid_plural "%1 books to go"
-msgstr[0] "encore %1 livre"
-msgstr[1] "encore %1 livres"
-
-#: aleph_board_widgets.lua
-msgid "%1 day left"
-msgid_plural "%1 days left"
-msgstr[0] "%1 jour restant"
-msgstr[1] "%1 jours restants"
-
-#: aleph_board_widgets.lua
-msgctxt "Reading DNA"
-msgid "Length"
-msgstr "Longueur"
-
-#: aleph_board_widgets.lua
-msgctxt "Reading DNA"
-msgid "Variety"
-msgstr "Variété"
-
-#: aleph_board_widgets.lua
-msgctxt "Reading DNA"
-msgid "Rhythm"
-msgstr "Rythme"
-
-#: aleph_board_widgets.lua
-msgctxt "Reading DNA"
-msgid "Time"
-msgstr "Moment"
-
-#: aleph_board_widgets.lua
-msgctxt "Reading DNA"
-msgid "Speed"
-msgstr "Vitesse"
-
-#: aleph_board_widgets.lua
-msgid "Finish at least 5 books to see your reading DNA (%1 so far)."
-msgstr "Terminez au moins 5 livres pour voir votre ADN de lecteur (%1 pour l'instant)."
-
-#: aleph_board_widgets.lua
-msgid "Based on %1 book"
-msgid_plural "Based on %1 books"
-msgstr[0] "D'après %1 livre"
-msgstr[1] "D'après %1 livres"
-
-#: aleph_board_widgets.lua
-msgid "Your challenge appears as you read on this device."
-msgstr "Votre défi apparaît à mesure que vous lisez sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "Complete!"
-msgstr "Réussi !"
-
-#: aleph_board_widgets.lua
-msgid "Start reading to see your rhythm take shape."
-msgstr "Commencez à lire pour voir votre rythme prendre forme."
-
-#: aleph_board_widgets.lua
-msgid "%1 active day"
-msgid_plural "%1 active days"
-msgstr[0] "%1 jour actif"
-msgstr[1] "%1 jours actifs"
-
-#: aleph_board_widgets.lua
-msgid "%1 · %2% consistency"
-msgstr "%1 · %2 % de régularité"
-
-#: aleph_board_widgets.lua
-msgid "avg %1/day"
-msgstr "moy. %1/jour"
-
-#: aleph_board_widgets.lua
-msgid "consistency"
-msgstr "régularité"
-
-#: aleph_board_widgets.lua
-msgid "Your hours appear as you read on this device."
-msgstr "Vos heures apparaissent à mesure que vous lisez sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "hours"
-msgstr "heures"
-
-#: aleph_board_widgets.lua
-msgid "%1 h this year"
-msgstr "%1 h cette année"
-
-#: aleph_board_widgets.lua
-msgid "This month"
-msgstr "Ce mois-ci"
-
-#: aleph_board_widgets.lua
-msgid "Your days of reading this month appear here as you read on this device."
-msgstr "Vos jours de lecture de ce mois apparaissent ici au fil de vos lectures sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "%1 · %2 page"
-msgid_plural "%1 · %2 pages"
-msgstr[0] "%1 · %2 page"
-msgstr[1] "%1 · %2 pages"
-
-#: aleph_board_widgets.lua
-msgid "%1 day read"
-msgid_plural "%1 days read"
-msgstr[0] "%1 jour de lecture"
-msgstr[1] "%1 jours de lecture"
-
-#: aleph_board_widgets.lua
-msgid "Your books and pages appear as you read on this device."
-msgstr "Vos livres et vos pages apparaissent à mesure que vous lisez sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "%1 page"
-msgid_plural "%1 pages"
-msgstr[0] "%1 page"
-msgstr[1] "%1 pages"
-
-#: aleph_board_widgets.lua
-msgid "Your projection appears as you read on this device."
-msgstr "Votre projection apparaît à mesure que vous lisez sur cet appareil."
-
-#: aleph_board_widgets.lua
-msgid "Trending up"
-msgstr "En hausse"
-
-#: aleph_board_widgets.lua
-msgid "Trending down"
-msgstr "En baisse"
-
-#: aleph_board_widgets.lua
-msgid "Steady pace"
-msgstr "Rythme stable"
-
-#: aleph_board_widgets.lua
-msgid "%1 read · %2 days left"
-msgstr "%1 lus · %2 jours restants"
-
-#: aleph_board_widgets.lua aleph_settings_page.lua
-msgid "pages"
-msgstr "pages"
-
-#: aleph_board_widgets.lua
-msgctxt "Diversity"
-msgid "Genre"
-msgstr "Genre"
-
-#: aleph_board_widgets.lua
-msgctxt "Diversity"
-msgid "Author"
-msgstr "Auteur"
-
-#: aleph_board_widgets.lua
-msgctxt "Diversity"
-msgid "Era"
-msgstr "Époque"
-
-#: aleph_board_widgets.lua
-msgctxt "Diversity"
-msgid "Language"
-msgstr "Langue"
-
-#: aleph_board_widgets.lua
-msgid "Finish at least 3 books to see your diversity score (%1 so far)."
-msgstr "Terminez au moins 3 livres pour voir votre score de diversité (%1 pour l'instant)."
-
-#: aleph_board_widgets.lua
-msgid "%1 book analyzed"
-msgid_plural "%1 books analyzed"
-msgstr[0] "%1 livre analysé"
-msgstr[1] "%1 livres analysés"
-
-#: aleph_board_widgets.lua
-msgid "Tap to make a card of 12 or 24 reading challenges."
-msgstr "Touchez pour créer une grille de 12 ou 24 défis de lecture."
-
-#: aleph_board_widgets.lua
-msgctxt "Bingo"
-msgid "read"
-msgstr "lus"
-
-#: aleph_board_widgets.lua
-msgid "No reading on this device around this day last year."
-msgstr "Aucune lecture sur cet appareil autour de ce jour l’an dernier."
-
-#: aleph_board_widgets.lua
-msgid "%1 over %2 days"
-msgstr "%1 sur %2 jours"
-
-#: aleph_board_widgets.lua
-msgid "Got to %1%"
-msgstr "Arrivé à %1%"
-
-#: aleph_board_widgets.lua
-msgid "Aleph sync is off."
-msgstr "La synchronisation Aleph est désactivée."
-
-#: aleph_board_widgets.lua aleph_goodreads_send.lua (status) aleph_gr_api.lua
-msgid "Did not finish"
-msgstr "Abandonné"
-
-#: aleph_board_widgets.lua
-msgid "%1 waiting"
-msgstr "%1 en attente"
-
-#: aleph_board_widgets.lua
-msgid "Up to date"
-msgstr "À jour"
-
-#: aleph_board_widgets.lua aleph_reader_sheet.lua main.lua
-msgid "Sync now"
-msgstr "Synchroniser maintenant"
-
-#: aleph_board_widgets.lua
-msgid "Set it up in Settings → Library → Calibre-Web."
-msgstr "Configurez-le dans Réglages → Bibliothèque → Calibre-Web."
-
-#: aleph_board_widgets.lua
-msgid "Browse and download"
-msgstr "Parcourir et télécharger"
-
-#: aleph_board_widgets.lua
-msgid "Install the Olympus plugin to see your companion here."
-msgstr "Installez le plugin Olympus pour voir votre compagnon ici."
-
-#: aleph_board_widgets.lua
-msgid "Open Olympus once and your companion appears here."
-msgstr "Ouvrez Olympus une fois et votre compagnon apparaît ici."
-
-#: aleph_board_widgets.lua
-msgid "%1 of %2 pages today"
-msgstr "%1 sur %2 pages aujourd'hui"
-
-#: aleph_board_widgets.lua
-msgid "The torch has gone out."
-msgstr "La torche s'est éteinte."
-
-#: aleph_board_widgets.lua
-msgid "Today's goal is done"
-msgstr "L'objectif du jour est atteint"
-
-#: aleph_board_widgets.lua
-msgid "%1-day streak"
-msgstr "série de %1 jours"
-
-#: aleph_board_widgets.lua
-msgid "Eggs to hatch"
-msgstr "Œufs à faire éclore"
-
-#: aleph_board_widgets.lua
-msgid "No companion yet"
-msgstr "Pas encore de compagnon"
-
-#: aleph_board_widgets.lua
-msgid "%1 of %2 hatched"
-msgstr "%1 sur %2 éclos"
-
-#: aleph_board_widgets.lua
-msgid "No games found. Add one in Settings → Home → Games."
-msgstr "Aucun jeu trouvé. Ajoutez-en un dans Réglages → Accueil → Jeux."
-
-#: aleph_board_widgets.lua
-msgid "This device has no frontlight."
-msgstr "Cet appareil n'a pas d'éclairage frontal."
-
-#: aleph_board_widgets.lua
-msgid "Brightness · Warmth"
-msgstr "Luminosité · Chaleur"
-
-#: aleph_board_widgets.lua aleph_browser.lua aleph_topbar.lua
-msgid "Brightness"
-msgstr "Luminosité"
-
-#: aleph_board_widgets.lua
-msgid "%1 left at ~%2 min a day"
-msgstr "%1 restant à ~%2 min par jour"
-
-#: aleph_board_widgets.lua
-msgid "Finish"
-msgstr "Fin"
-
-#: aleph_board_widgets.lua
-msgid "Read a little on this device and a finish date shows up here."
-msgstr "Lisez un peu sur cet appareil et une date de fin apparaîtra ici."
-
-#: aleph_board_widgets.lua
-msgid "Read a little"
-msgstr "Lisez un peu"
-
-#: aleph_board_widgets.lua
-msgid "Look up a word while reading and one comes back here each day."
-msgstr "Cherchez un mot pendant la lecture et l'un d'eux reviendra ici chaque jour."
-
-#: aleph_board_widgets.lua
-msgid "Look up a word while reading."
-msgstr "Cherchez un mot pendant la lecture."
-
-#: aleph_board_widgets.lua
 msgid "Could not draw this widget."
 msgstr "Impossible d'afficher ce widget."
 
 #: aleph_board_widgets.lua
 msgid "Enable Silverfish in KOReader."
 msgstr "Activez Silverfish dans KOReader."
+
+#: aleph_board_widgets_more.lua
+msgid "Since the last charge"
+msgstr "Depuis la dernière charge"
+
+#: aleph_board_widgets_more.lua
+msgid "What costs extra"
+msgstr "Ce qui coûte en plus"
+
+#: aleph_board_widgets_more.lua
+msgid "reading %1%/h"
+msgstr "lecture %1 %/h"
+
+#: aleph_board_widgets_more.lua
+msgid "asleep %1%/day"
+msgstr "veille %1 %/jour"
+
+#: aleph_board_widgets_more.lua
+msgid "Pace"
+msgstr "Rythme"
+
+#: aleph_board_widgets_more.lua
+msgid "Tap for the full breakdown"
+msgstr "Touchez pour le détail"
+
+#: aleph_board_widgets_more.lua
+msgid "Since the last charge: %1"
+msgstr "Depuis la dernière charge : %1"
+
+#: aleph_board_widgets_more.lua
+msgid "Install the Olympus plugin to see your companion here."
+msgstr "Installez le plugin Olympus pour voir votre compagnon ici."
+
+#: aleph_board_widgets_more.lua
+msgid "Open Olympus once and your companion appears here."
+msgstr "Ouvrez Olympus une fois et votre compagnon apparaît ici."
+
+#: aleph_board_widgets_more.lua
+msgid "%1 of %2 pages today"
+msgstr "%1 sur %2 pages aujourd'hui"
+
+#: aleph_board_widgets_more.lua
+msgid "The torch has gone out."
+msgstr "La torche s'est éteinte."
+
+#: aleph_board_widgets_more.lua
+msgid "Today's goal is done"
+msgstr "L'objectif du jour est atteint"
+
+#: aleph_board_widgets_more.lua
+msgid "%1-day streak"
+msgstr "série de %1 jours"
+
+#: aleph_board_widgets_more.lua
+msgid "Eggs to hatch"
+msgstr "Œufs à faire éclore"
+
+#: aleph_board_widgets_more.lua
+msgid "No companion yet"
+msgstr "Pas encore de compagnon"
+
+#: aleph_board_widgets_more.lua
+msgid "%1 of %2 hatched"
+msgstr "%1 sur %2 éclos"
+
+#: aleph_board_widgets_more.lua
+msgid "No games found. Add one in Settings → Home → Games."
+msgstr "Aucun jeu trouvé. Ajoutez-en un dans Réglages → Accueil → Jeux."
+
+#: aleph_board_widgets_more.lua
+msgid "This device has no frontlight."
+msgstr "Cet appareil n'a pas d'éclairage frontal."
+
+#: aleph_board_widgets_more.lua
+msgid "Brightness · Warmth"
+msgstr "Luminosité · Chaleur"
+
+#: aleph_board_widgets_more.lua aleph_browser.lua aleph_topbar.lua
+msgid "Brightness"
+msgstr "Luminosité"
+
+#: aleph_board_widgets_more.lua
+msgid "%1 left at ~%2 min a day"
+msgstr "%1 restant à ~%2 min par jour"
+
+#: aleph_board_widgets_more.lua
+msgid "Finish"
+msgstr "Fin"
+
+#: aleph_board_widgets_more.lua
+msgid "Read a little on this device and a finish date shows up here."
+msgstr "Lisez un peu sur cet appareil et une date de fin apparaîtra ici."
+
+#: aleph_board_widgets_more.lua
+msgid "Read a little"
+msgstr "Lisez un peu"
+
+#: aleph_board_widgets_more.lua
+msgid "Look up a word while reading and one comes back here each day."
+msgstr "Cherchez un mot pendant la lecture et l'un d'eux reviendra ici chaque jour."
+
+#: aleph_board_widgets_more.lua
+msgid "Look up a word while reading."
+msgstr "Cherchez un mot pendant la lecture."
+
+#: aleph_board_widgets_stats.lua
+msgid "Less"
+msgstr "Moins"
+
+#: aleph_board_widgets_stats.lua aleph_bookmarks.lua aleph_highlight.lua aleph_page_browser.lua
+msgid "More"
+msgstr "Plus"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your reading days fill in here"
+msgstr "Vos jours de lecture se remplissent ici"
+
+#: aleph_board_widgets_stats.lua
+msgid "Best day"
+msgstr "Meilleur jour"
+
+#: aleph_board_widgets_stats.lua aleph_settings_page.lua
+msgid "%1 days"
+msgstr "%1 jours"
+
+#: aleph_board_widgets_stats.lua
+msgid "Past %1 months"
+msgstr "%1 derniers mois"
+
+#: aleph_board_widgets_stats.lua aleph_list_data.lua
+msgid "read"
+msgstr "lu"
+
+#: aleph_board_widgets_stats.lua
+msgid "best streak"
+msgstr "meilleure série"
+
+#: aleph_board_widgets_stats.lua
+msgid "a reading day"
+msgstr "un jour de lecture"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 days read"
+msgstr "%1 jours de lecture"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your records appear as you read on this device."
+msgstr "Vos records apparaissent à mesure que vous lisez sur cet appareil."
+
+#: aleph_board_widgets_stats.lua
+msgid "longest session"
+msgstr "séance la plus longue"
+
+#: aleph_board_widgets_stats.lua
+msgid "pages an hour"
+msgstr "pages par heure"
+
+#: aleph_board_widgets_stats.lua
+msgid "average session"
+msgstr "séance moyenne"
+
+#: aleph_board_widgets_stats.lua
+msgid "sessions"
+msgstr "séances"
+
+#: aleph_board_widgets_stats.lua
+msgid "Pages today"
+msgstr "Pages aujourd'hui"
+
+#: aleph_board_widgets_stats.lua
+msgid "page"
+msgid_plural "pages"
+msgstr[0] "page"
+msgstr[1] "pages"
+
+#: aleph_board_widgets_stats.lua
+msgid "day"
+msgid_plural "days"
+msgstr[0] "jour"
+msgstr[1] "jours"
+
+#: aleph_board_widgets_stats.lua
+msgid "Week"
+msgstr "Semaine"
+
+#: aleph_board_widgets_stats.lua
+msgid "book"
+msgid_plural "books"
+msgstr[0] "livre"
+msgstr[1] "livres"
+
+#: aleph_board_widgets_stats.lua
+msgid "Set your daily, weekly, monthly and yearly goals in Settings > Profile."
+msgstr "Fixez vos objectifs du jour, de la semaine, du mois et de l'année dans Réglages > Profil."
+
+#: aleph_board_widgets_stats.lua
+msgid "Set a daily goal in Settings > Profile."
+msgstr "Fixez un objectif du jour dans Réglages > Profil."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 min to go"
+msgstr "encore %1 min"
+
+#: aleph_board_widgets_stats.lua
+msgid "Set a daily pages goal in Settings > Profile."
+msgstr "Fixez un objectif quotidien de pages dans Réglages > Profil."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 page to go"
+msgid_plural "%1 pages to go"
+msgstr[0] "%1 page restante"
+msgstr[1] "%1 pages restantes"
+
+#: aleph_board_widgets_stats.lua
+msgid "Set a weekly goal in Settings > Profile."
+msgstr "Fixez un objectif de la semaine dans Réglages > Profil."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 day to go"
+msgid_plural "%1 days to go"
+msgstr[0] "encore %1 jour"
+msgstr[1] "encore %1 jours"
+
+#: aleph_board_widgets_stats.lua
+msgid "Set a monthly goal in Settings > Profile."
+msgstr "Fixez un objectif du mois dans Réglages > Profil."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 book to go"
+msgid_plural "%1 books to go"
+msgstr[0] "encore %1 livre"
+msgstr[1] "encore %1 livres"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 day left"
+msgid_plural "%1 days left"
+msgstr[0] "%1 jour restant"
+msgstr[1] "%1 jours restants"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Reading DNA"
+msgid "Length"
+msgstr "Longueur"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Reading DNA"
+msgid "Variety"
+msgstr "Variété"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Reading DNA"
+msgid "Rhythm"
+msgstr "Rythme"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Reading DNA"
+msgid "Time"
+msgstr "Moment"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Reading DNA"
+msgid "Speed"
+msgstr "Vitesse"
+
+#: aleph_board_widgets_stats.lua
+msgid "Finish at least 5 books to see your reading DNA (%1 so far)."
+msgstr "Terminez au moins 5 livres pour voir votre ADN de lecteur (%1 pour l'instant)."
+
+#: aleph_board_widgets_stats.lua
+msgid "Based on %1 book"
+msgid_plural "Based on %1 books"
+msgstr[0] "D'après %1 livre"
+msgstr[1] "D'après %1 livres"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your challenge appears as you read on this device."
+msgstr "Votre défi apparaît à mesure que vous lisez sur cet appareil."
+
+#: aleph_board_widgets_stats.lua
+msgid "Complete!"
+msgstr "Réussi !"
+
+#: aleph_board_widgets_stats.lua
+msgid "Start reading to see your rhythm take shape."
+msgstr "Commencez à lire pour voir votre rythme prendre forme."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 active day"
+msgid_plural "%1 active days"
+msgstr[0] "%1 jour actif"
+msgstr[1] "%1 jours actifs"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 · %2% consistency"
+msgstr "%1 · %2 % de régularité"
+
+#: aleph_board_widgets_stats.lua
+msgid "avg %1/day"
+msgstr "moy. %1/jour"
+
+#: aleph_board_widgets_stats.lua
+msgid "consistency"
+msgstr "régularité"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your hours appear as you read on this device."
+msgstr "Vos heures apparaissent à mesure que vous lisez sur cet appareil."
+
+#: aleph_board_widgets_stats.lua
+msgid "hours"
+msgstr "heures"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 h this year"
+msgstr "%1 h cette année"
+
+#: aleph_board_widgets_stats.lua
+msgid "This month"
+msgstr "Ce mois-ci"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your days of reading this month appear here as you read on this device."
+msgstr "Vos jours de lecture de ce mois apparaissent ici au fil de vos lectures sur cet appareil."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 · %2 page"
+msgid_plural "%1 · %2 pages"
+msgstr[0] "%1 · %2 page"
+msgstr[1] "%1 · %2 pages"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 day read"
+msgid_plural "%1 days read"
+msgstr[0] "%1 jour de lecture"
+msgstr[1] "%1 jours de lecture"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your books and pages appear as you read on this device."
+msgstr "Vos livres et vos pages apparaissent à mesure que vous lisez sur cet appareil."
+
+#: aleph_board_widgets_stats.lua aleph_year_books.lua
+msgid "%1 page"
+msgid_plural "%1 pages"
+msgstr[0] "%1 page"
+msgstr[1] "%1 pages"
+
+#: aleph_board_widgets_stats.lua
+msgid "Your projection appears as you read on this device."
+msgstr "Votre projection apparaît à mesure que vous lisez sur cet appareil."
+
+#: aleph_board_widgets_stats.lua
+msgid "Trending up"
+msgstr "En hausse"
+
+#: aleph_board_widgets_stats.lua
+msgid "Trending down"
+msgstr "En baisse"
+
+#: aleph_board_widgets_stats.lua
+msgid "Steady pace"
+msgstr "Rythme stable"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 read · %2 days left"
+msgstr "%1 lus · %2 jours restants"
+
+#: aleph_board_widgets_stats.lua aleph_settings_page.lua
+msgid "pages"
+msgstr "pages"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Diversity"
+msgid "Genre"
+msgstr "Genre"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Diversity"
+msgid "Author"
+msgstr "Auteur"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Diversity"
+msgid "Era"
+msgstr "Époque"
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Diversity"
+msgid "Language"
+msgstr "Langue"
+
+#: aleph_board_widgets_stats.lua
+msgid "Finish at least 3 books to see your diversity score (%1 so far)."
+msgstr "Terminez au moins 3 livres pour voir votre score de diversité (%1 pour l'instant)."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 book analyzed"
+msgid_plural "%1 books analyzed"
+msgstr[0] "%1 livre analysé"
+msgstr[1] "%1 livres analysés"
+
+#: aleph_board_widgets_stats.lua
+msgid "Tap to make a card of 12 or 24 reading challenges."
+msgstr "Touchez pour créer une grille de 12 ou 24 défis de lecture."
+
+#: aleph_board_widgets_stats.lua
+msgctxt "Bingo"
+msgid "read"
+msgstr "lus"
+
+#: aleph_board_widgets_stats.lua
+msgid "No reading on this device around this day last year."
+msgstr "Aucune lecture sur cet appareil autour de ce jour l’an dernier."
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 over %2 days"
+msgstr "%1 sur %2 jours"
+
+#: aleph_board_widgets_stats.lua
+msgid "Got to %1%"
+msgstr "Arrivé à %1%"
+
+#: aleph_board_widgets_stats.lua
+msgid "Aleph sync is off."
+msgstr "La synchronisation Aleph est désactivée."
+
+#: aleph_board_widgets_stats.lua aleph_goodreads_send.lua (status) aleph_gr_api.lua
+msgid "Did not finish"
+msgstr "Abandonné"
+
+#: aleph_board_widgets_stats.lua
+msgid "%1 waiting"
+msgstr "%1 en attente"
+
+#: aleph_board_widgets_stats.lua
+msgid "Up to date"
+msgstr "À jour"
+
+#: aleph_board_widgets_stats.lua
+msgid "Set it up in Settings → Library → Calibre-Web."
+msgstr "Configurez-le dans Réglages → Bibliothèque → Calibre-Web."
+
+#: aleph_board_widgets_stats.lua
+msgid "Browse and download"
+msgstr "Parcourir et télécharger"
+
+#: aleph_board_widgets_stats.lua
+msgid "Install The Booksheet plugin to see book news here."
+msgstr "Installez le plugin The Booksheet pour voir ici l’actualité du livre."
+
+#: aleph_board_widgets_stats.lua
+msgid "Open The Booksheet once and its headlines appear here."
+msgstr "Ouvrez The Booksheet une fois et ses gros titres apparaîtront ici."
 
 #: aleph_bookends.lua aleph_bookends_page.lua aleph_browser.lua
 msgid "Progress"
@@ -2685,14 +3589,6 @@ msgstr "Auteur"
 #: aleph_bookends.lua
 msgid "Date"
 msgstr "Date"
-
-#: aleph_bookends.lua
-msgid "Battery"
-msgstr "Batterie"
-
-#: aleph_bookends.lua
-msgid "Front light"
-msgstr "Éclairage frontal"
 
 #: aleph_bookends.lua
 msgid "Read this sitting"
@@ -2906,7 +3802,7 @@ msgstr "Modifier la note"
 msgid "Go to bookmark"
 msgstr "Aller au signet"
 
-#: aleph_bookmark.lua aleph_browser.lua aleph_goodreads.lua aleph_goodreads_import.lua aleph_goodreads_send.lua aleph_gr.lua aleph_settings_page.lua aleph_sync_chain.lua
+#: aleph_bookmark.lua aleph_browser.lua aleph_dropbox_connect.lua aleph_goodreads.lua aleph_goodreads_import.lua aleph_goodreads_send.lua aleph_gr.lua aleph_settings_page.lua aleph_sync_chain.lua
 msgid "Close"
 msgstr "Fermer"
 
@@ -2939,10 +3835,6 @@ msgid "Oldest first"
 msgstr "Plus anciens d'abord"
 
 #: aleph_bookmarks.lua
-msgid "in %1"
-msgstr "dans %1"
-
-#: aleph_bookmarks.lua
 msgid "Page bookmark"
 msgstr "Signet de page"
 
@@ -2950,7 +3842,7 @@ msgstr "Signet de page"
 msgid "All"
 msgstr "Tous"
 
-#: aleph_bookmarks.lua aleph_browser.lua aleph_menu_skin.lua aleph_page_browser.lua aleph_text_pages.lua
+#: aleph_bookmarks.lua aleph_browser.lua aleph_menu_skin.lua aleph_page_browser.lua aleph_text_pages.lua aleph_year_books.lua
 msgid "Highlights"
 msgstr "Surlignages"
 
@@ -2958,7 +3850,7 @@ msgstr "Surlignages"
 msgid "Bookmarks"
 msgstr "Signets"
 
-#: aleph_bookmarks.lua aleph_menu_skin.lua
+#: aleph_bookmarks.lua aleph_menu_skin.lua aleph_year_books.lua
 msgid "Notes"
 msgstr "Notes"
 
@@ -3005,10 +3897,6 @@ msgstr "Rechercher dans les signets"
 #: aleph_bookmarks.lua
 msgid "A word in a passage or note"
 msgstr "Un mot d'un passage ou d'une note"
-
-#: aleph_bookmarks.lua aleph_browser.lua aleph_choice.lua aleph_color_wheel.lua aleph_confirm.lua aleph_input.lua
-msgid "Cancel"
-msgstr "Annuler"
 
 #: aleph_bookmarks.lua
 msgid "Now: “%1”"
@@ -3069,6 +3957,84 @@ msgstr "Dans la liste de KOReader"
 #: aleph_bookmarks.lua aleph_menu_skin.lua
 msgid "Show one style"
 msgstr "Afficher un style"
+
+#: aleph_booksheet_gr.lua
+msgid "Adding to Goodreads…"
+msgstr "Ajout à Goodreads…"
+
+#: aleph_booksheet_gr.lua
+msgid "Added to Goodreads Want to read"
+msgstr "Ajouté à « À lire » sur Goodreads"
+
+#: aleph_booksheet_gr.lua
+msgid "Already on Goodreads (%1): left as it is"
+msgstr "Déjà sur Goodreads (%1) : laissé tel quel"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid ""
+"Goodreads did not take it.\n"
+"%1"
+msgstr ""
+"Goodreads ne l'a pas accepté.\n"
+"%1"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Nothing found. Search with other words below."
+msgstr "Rien trouvé. Cherchez avec d'autres mots ci-dessous."
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Search with other words…"
+msgstr "Chercher avec d'autres mots…"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Search on Goodreads"
+msgstr "Chercher sur Goodreads"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Searching Goodreads…"
+msgstr "Recherche sur Goodreads…"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Which book is it on Goodreads?"
+msgstr "Quel est ce livre sur Goodreads ?"
+
+#: aleph_booksheet_gr.lua
+msgid "Saved in The Booksheet. Not sent to Goodreads: no Wi-Fi."
+msgstr "Enregistré dans The Booksheet. Non envoyé à Goodreads : pas de Wi-Fi."
+
+#: aleph_booksheet_gr.lua aleph_goodreads_track.lua aleph_gr.lua aleph_reader_sheet.lua aleph_settings_page.lua
+msgid "Goodreads"
+msgstr ""
+
+#: aleph_booksheet_gr.lua
+msgid ""
+"Also add to Goodreads Want to read?\n"
+"\n"
+"%1"
+msgstr ""
+"Ajouter aussi à « À lire » sur Goodreads ?\n"
+"\n"
+"%1"
+
+#: aleph_booksheet_gr.lua
+msgid "Add"
+msgstr "Ajouter"
+
+#: aleph_booksheet_gr.lua aleph_goodreads_send.lua
+msgid "Goodreads could not be reached. Check the connection and try again."
+msgstr "Goodreads est injoignable. Vérifiez la connexion et réessayez."
+
+#: aleph_browser.lua
+msgid "This device"
+msgstr "Cet appareil"
+
+#: aleph_browser.lua
+msgid "Kindle"
+msgstr "Kindle"
+
+#: aleph_browser.lua
+msgid "WebDAV"
+msgstr "WebDAV"
 
 #: aleph_browser.lua aleph_cweb_page.lua
 msgid "Already on this device: not downloaded again."
@@ -3202,7 +4168,7 @@ msgstr "En pause"
 msgid "On this device"
 msgstr "Sur cet appareil"
 
-#: aleph_browser.lua aleph_detail.lua
+#: aleph_browser.lua aleph_detail.lua aleph_goal_page.lua
 msgid "Not on this device"
 msgstr "Pas sur cet appareil"
 
@@ -3274,6 +4240,34 @@ msgstr "Les plus avancés d'abord"
 msgid "Whole library"
 msgstr "Toute la bibliothèque"
 
+#: aleph_browser.lua aleph_settings_page.lua
+msgid "Reading your WebDAV folder…"
+msgstr "Lecture de votre dossier WebDAV…"
+
+#: aleph_browser.lua
+msgid "Its books show here when it is done; next time they show at once."
+msgstr "Ses livres s’affichent ici une fois terminé ; la prochaine fois, ils s’affichent aussitôt."
+
+#: aleph_browser.lua
+msgid "The WebDAV folder could not be read"
+msgstr "Le dossier WebDAV n’a pas pu être lu"
+
+#: aleph_browser.lua aleph_cweb_page.lua
+msgid "Try again"
+msgstr "Réessayer"
+
+#: aleph_browser.lua
+msgid "No books in the WebDAV folder"
+msgstr "Aucun livre dans le dossier WebDAV"
+
+#: aleph_browser.lua
+msgid "EPUB, PDF, MOBI, FB2, CBZ and other books in the folder and its subfolders show here."
+msgstr "Les livres EPUB, PDF, MOBI, FB2, CBZ et autres du dossier et de ses sous-dossiers s’affichent ici."
+
+#: aleph_browser.lua aleph_settings_page.lua
+msgid "Read the folder again"
+msgstr "Relire le dossier"
+
 #: aleph_browser.lua
 msgid "No books in Calibre-Web"
 msgstr "Aucun livre dans Calibre-Web"
@@ -3326,7 +4320,7 @@ msgstr "Effacer les filtres"
 msgid "%1 results for “%2”"
 msgstr "%1 résultats pour « %2 »"
 
-#: aleph_browser.lua
+#: aleph_browser.lua aleph_webdav_library.lua
 msgid "Downloading %1 of %2…"
 msgstr "Téléchargement %1 sur %2…"
 
@@ -3382,9 +4376,21 @@ msgstr "Ses livres apparaissent ici une fois le catalogue lu une première fois.
 msgid "Calibre-Web could not be read"
 msgstr "Impossible de lire Calibre-Web"
 
-#: aleph_browser.lua aleph_cweb_page.lua
-msgid "Try again"
-msgstr "Réessayer"
+#: aleph_browser.lua
+msgid "The Kindle's list of books could not be read"
+msgstr "Impossible de lire la liste des livres du Kindle"
+
+#: aleph_browser.lua
+msgid "Look for lines starting “Aleph: Kindle library” in crash.log."
+msgstr "Cherchez les lignes commençant par « Aleph: Kindle library » dans crash.log."
+
+#: aleph_browser.lua
+msgid "No Kindle books"
+msgstr "Aucun livre Kindle"
+
+#: aleph_browser.lua
+msgid "Books bought from Amazon or sent to this Kindle show here."
+msgstr "Les livres achetés sur Amazon ou envoyés à ce Kindle apparaissent ici."
 
 #: aleph_browser.lua
 msgid "%1 selected"
@@ -3519,10 +4525,6 @@ msgid "Sort and filter"
 msgstr "Trier et filtrer"
 
 #: aleph_browser.lua
-msgid "This device"
-msgstr "Cet appareil"
-
-#: aleph_browser.lua
 msgid "First name"
 msgstr "Prénom"
 
@@ -3583,6 +4585,86 @@ msgstr "Sur cet appareil · %1"
 msgid "Read"
 msgstr "Lu"
 
+#: aleph_browser.lua aleph_menu_sheet.lua
+msgid "1 book"
+msgstr "1 livre"
+
+#: aleph_browser.lua aleph_list_data.lua aleph_menu_sheet.lua
+msgid "%1 books"
+msgstr "%1 livres"
+
+#: aleph_browser.lua aleph_cweb_page.lua
+msgid "“%1”"
+msgstr "« %1 »"
+
+#: aleph_browser.lua
+msgid ""
+"%1: the Kindle's download and kindle.koplugin's converted copy are deleted from this Kindle, with your place, highlights, notes, status and rating in KOReader (highlights and notes are first copied to aleph-backup).\n"
+"\n"
+"Books bought from Amazon can be downloaded again on the Kindle. A document you sent to the Kindle comes back only if Amazon keeps it in your library. Your reading statistics are kept.\n"
+"\n"
+"This cannot be undone."
+msgstr ""
+"%1 : le téléchargement du Kindle et la copie convertie de kindle.koplugin sont supprimés de ce Kindle, avec votre position, surlignages, notes, statut et note dans KOReader (surlignages et notes sont d’abord copiés dans aleph-backup).\n"
+"\n"
+"Les livres achetés sur Amazon peuvent être retéléchargés sur le Kindle. Un document envoyé au Kindle ne revient que si Amazon le garde dans votre bibliothèque. Vos statistiques de lecture sont conservées.\n"
+"\n"
+"Cela ne peut pas être annulé."
+
+#: aleph_browser.lua
+msgid ""
+"%1: the Kindle's download is deleted from this Kindle. kindle.koplugin's converted copy stays, with your place, highlights and notes, in This device. If KOReader opened the Kindle file itself, what it kept about it is copied to aleph-backup first.\n"
+"\n"
+"Books bought from Amazon can be downloaded again on the Kindle. A document you sent to the Kindle comes back only if Amazon keeps it in your library.\n"
+"\n"
+"The download cannot be brought back here."
+msgstr ""
+"%1 : le téléchargement du Kindle est supprimé de ce Kindle. La copie convertie de kindle.koplugin reste, avec votre position, surlignages et notes, dans Cet appareil. Si KOReader a ouvert le fichier Kindle lui-même, ce qu’il en a gardé est d’abord copié dans aleph-backup.\n"
+"\n"
+"Les livres achetés sur Amazon peuvent être retéléchargés sur le Kindle. Un document envoyé au Kindle ne revient que si Amazon le garde dans votre bibliothèque.\n"
+"\n"
+"Le téléchargement ne peut pas être récupéré ici."
+
+#: aleph_browser.lua
+msgid "Remove the download and the converted copy?"
+msgstr "Supprimer le téléchargement et la copie convertie ?"
+
+#: aleph_browser.lua
+msgid "Remove the download?"
+msgstr "Supprimer le téléchargement ?"
+
+#: aleph_browser.lua
+msgid "A copy of its highlights and notes could not be saved, so nothing was deleted."
+msgstr "Impossible d'enregistrer une copie des surlignages et des notes : rien n'a été supprimé."
+
+#: aleph_browser.lua
+msgid "Only partly removed: its converted copy was deleted, the download was kept. crash.log says what went."
+msgstr "Supprimé en partie seulement : la copie convertie a été supprimée, le téléchargement a été gardé. crash.log indique ce qui est parti."
+
+#: aleph_browser.lua
+msgid "Not removed: its file is reached through a link, which Aleph does not follow when deleting."
+msgstr "Non supprimé : son fichier est atteint par un lien, qu’Aleph ne suit pas pour supprimer."
+
+#: aleph_browser.lua aleph_reader_sheet.lua
+msgid "This book is no longer on this device."
+msgstr "Ce livre n'est plus sur cet appareil."
+
+#: aleph_browser.lua
+msgid "A book open in the reader was not removed. Close it first, then remove it here."
+msgstr "Un livre ouvert dans le lecteur n’a pas été supprimé. Fermez-le d’abord, puis supprimez-le ici."
+
+#: aleph_browser.lua
+msgid ""
+"Could not remove:\n"
+"%1"
+msgstr ""
+"Impossible de supprimer :\n"
+"%1"
+
+#: aleph_browser.lua
+msgid "Removed %1."
+msgstr "Supprimé : %1."
+
 #: aleph_browser.lua
 msgid "This book is open in the reader. Close it first, then delete it here."
 msgstr "Ce livre est ouvert dans la liseuse. Fermez-le d'abord, puis supprimez-le ici."
@@ -3626,14 +4708,6 @@ msgstr "Supprimer le fichier du livre ?"
 #: aleph_browser.lua aleph_duplicates.lua aleph_highlight.lua
 msgid "Delete"
 msgstr "Supprimer"
-
-#: aleph_browser.lua aleph_reader_sheet.lua
-msgid "This book is no longer on this device."
-msgstr "Ce livre n'est plus sur cet appareil."
-
-#: aleph_browser.lua
-msgid "A copy of its highlights and notes could not be saved, so nothing was deleted."
-msgstr "Impossible d'enregistrer une copie des surlignages et des notes : rien n'a été supprimé."
 
 #: aleph_browser.lua
 msgid ""
@@ -3725,14 +4799,6 @@ msgstr ""
 msgid "Change here anyway"
 msgstr "Modifier ici quand même"
 
-#: aleph_browser.lua aleph_menu_sheet.lua
-msgid "1 book"
-msgstr "1 livre"
-
-#: aleph_browser.lua aleph_list_data.lua aleph_menu_sheet.lua
-msgid "%1 books"
-msgstr "%1 livres"
-
 #: aleph_browser.lua
 msgid "Select all (%1)"
 msgstr "Tout sélectionner (%1)"
@@ -3745,13 +4811,9 @@ msgstr "Télécharger (%1)"
 msgid "Tap books to add them"
 msgstr "Touchez les livres pour les ajouter"
 
-#: aleph_browser.lua
+#: aleph_browser.lua aleph_webdav_library.lua
 msgid "Already on this device"
 msgstr "Déjà sur cet appareil"
-
-#: aleph_browser.lua
-msgid "Reading status"
-msgstr "Statut de lecture"
 
 #: aleph_browser.lua
 msgid "Add to collection"
@@ -3764,6 +4826,30 @@ msgstr "Pas encore de collections. Créez la première ci-dessous."
 #: aleph_browser.lua
 msgid "New collection…"
 msgstr "Nouvelle collection…"
+
+#: aleph_browser.lua
+msgid "Remove from this Kindle"
+msgstr "Supprimer de ce Kindle"
+
+#: aleph_browser.lua
+msgid "Remove the download"
+msgstr "Supprimer le téléchargement"
+
+#: aleph_browser.lua
+msgid "The converted copy stays, with its highlights"
+msgstr "La copie convertie reste, avec ses surlignages"
+
+#: aleph_browser.lua
+msgid "Remove the download and the converted copy"
+msgstr "Supprimer le téléchargement et la copie convertie"
+
+#: aleph_browser.lua
+msgid "Highlights and notes are saved to aleph-backup first"
+msgstr "Surlignages et notes sont d’abord enregistrés dans aleph-backup"
+
+#: aleph_browser.lua
+msgid "Reading status"
+msgstr "Statut de lecture"
 
 #: aleph_browser.lua
 msgid "Could not save the status for %1."
@@ -3817,6 +4903,66 @@ msgstr "Plus de %1"
 msgid "Send to Goodreads"
 msgstr "Envoyer à Goodreads"
 
+#: aleph_browser.lua
+msgid "Show in library and Home"
+msgstr "Afficher dans la bibliothèque et l’Accueil"
+
+#: aleph_browser.lua
+msgid "Hide from library and Home"
+msgstr "Masquer de la bibliothèque et de l’Accueil"
+
+#: aleph_browser.lua
+msgid "Add a reread"
+msgstr "Ajouter une relecture"
+
+#: aleph_browser.lua aleph_goal_page.lua
+msgid "Change the finished day"
+msgstr "Changer le jour où il a été fini"
+
+#: aleph_browser.lua
+msgid "Rereads (%1)"
+msgstr "Relectures (%1)"
+
+#: aleph_browser.lua
+msgid "Finished: %1"
+msgstr "Terminé : %1"
+
+#: aleph_browser.lua
+msgid "Rereads"
+msgstr "Relectures"
+
+#: aleph_browser.lua
+msgid "No rereads yet."
+msgstr "Aucune relecture pour l'instant."
+
+#: aleph_browser.lua
+msgid "Reread: %1"
+msgstr "Relecture : %1"
+
+#: aleph_browser.lua
+msgid "Change the day"
+msgstr "Changer le jour"
+
+#: aleph_browser.lua aleph_goal_page.lua
+msgid "Remove this read"
+msgstr "Retirer cette lecture"
+
+#: aleph_browser.lua aleph_goal_page.lua
+msgid "The day you finished it"
+msgstr "Le jour où vous l'avez fini"
+
+#: aleph_browser.lua
+msgid "Could not save the day."
+msgstr "Impossible d'enregistrer le jour."
+
+#: aleph_browser.lua
+msgid "The day you finished it again"
+msgstr "Le jour où vous l'avez de nouveau terminé"
+
+#: aleph_browser.lua aleph_goal_page.lua
+msgid "Remove this read? The book's other reads still count."
+msgstr "Retirer cette lecture ? Les autres lectures du livre comptent toujours."
+
 #: aleph_browser.lua aleph_cweb_page.lua
 msgid "Update this book?"
 msgstr "Mettre à jour ce livre ?"
@@ -3828,6 +4974,18 @@ msgstr "Le fichier de cet appareil est remplacé par celui de Calibre-Web. Votre
 #: aleph_browser.lua aleph_cweb_page.lua aleph_detail.lua
 msgid "Update"
 msgstr "Mettre à jour"
+
+#: aleph_browser.lua
+msgid "Hidden from the library and Home. Menu > Hidden books shows it again."
+msgstr "Masqué de la bibliothèque et de l’Accueil. Menu > Livres masqués le réaffiche."
+
+#: aleph_browser.lua
+msgid "Shown in the library and Home again."
+msgstr "De nouveau affiché dans la bibliothèque et l’Accueil."
+
+#: aleph_browser.lua
+msgid "Could not change this book."
+msgstr "Impossible de modifier ce livre."
 
 #: aleph_browser.lua
 msgid "Could not send to Goodreads."
@@ -3962,6 +5120,14 @@ msgid "The menu could not open."
 msgstr "Le menu n'a pas pu s'ouvrir."
 
 #: aleph_browser.lua
+msgid "No hidden books."
+msgstr "Aucun livre masqué."
+
+#: aleph_browser.lua aleph_menu_sheet.lua
+msgid "Hidden books"
+msgstr "Livres masqués"
+
+#: aleph_browser.lua
 msgid "No books opened yet."
 msgstr "Aucun livre ouvert pour l'instant."
 
@@ -3986,28 +5152,60 @@ msgid "Warmth"
 msgstr "Chaleur"
 
 #: aleph_browser.lua
+msgid "The Booksheet is not installed, or is turned off in KOReader's plugin manager."
+msgstr "The Booksheet n’est pas installé ou est désactivé dans le gestionnaire de plugins de KOReader."
+
+#: aleph_browser.lua
+msgid "This review could not be opened."
+msgstr "Impossible d'ouvrir cette critique."
+
+#: aleph_browser.lua
 msgid "KOSyncthing+ was not found. Rescanning the library."
 msgstr "KOSyncthing+ est introuvable. Nouvelle analyse de la bibliothèque."
+
+#: aleph_cloud_sync.lua aleph_webdav_connect.lua
+msgid "Unencrypted connection"
+msgstr "Connexion non chiffrée"
+
+#: aleph_cloud_sync.lua aleph_webdav_connect.lua
+msgid "This address starts with http://: your user name, password and reading travel unencrypted, and anyone on the same Wi-Fi can read them. Use https:// if the server offers it."
+msgstr "Cette adresse commence par http:// : votre nom d’utilisateur, votre mot de passe et votre lecture voyagent sans chiffrement, et toute personne sur le même Wi-Fi peut les lire. Utilisez https:// si le serveur le propose."
+
+#: aleph_cloud_sync.lua aleph_webdav_connect.lua
+msgid "Send them anyway?"
+msgstr "Les envoyer quand même ?"
+
+#: aleph_cloud_sync.lua aleph_webdav_connect.lua
+msgid "Send anyway"
+msgstr "Envoyer quand même"
 
 #: aleph_cloud_sync.lua
 msgid "Aleph sync: Dropbox folder chosen."
 msgstr "Synchronisation Aleph : dossier Dropbox choisi."
 
 #: aleph_cloud_sync.lua
-msgid "Aleph sync works with Dropbox only. Choose a Dropbox folder."
-msgstr "La synchronisation Aleph ne fonctionne qu'avec Dropbox. Choisissez un dossier Dropbox."
+msgid "Aleph sync: WebDAV folder chosen."
+msgstr "Aleph sync : dossier WebDAV choisi."
 
 #: aleph_cloud_sync.lua
-msgid "This KOReader has no Cloud storage list to choose a Dropbox folder from."
-msgstr "Ce KOReader n'a pas la liste de stockage cloud pour choisir un dossier Dropbox."
+msgid "Aleph sync works with Dropbox or WebDAV. Choose a Dropbox or WebDAV folder."
+msgstr "Aleph sync fonctionne avec Dropbox ou WebDAV. Choisissez un dossier Dropbox ou WebDAV."
+
+#: aleph_cloud_sync.lua
+msgid "This KOReader has no Cloud storage list to choose a folder from. Use Connect Dropbox or Connect WebDAV."
+msgstr "Ce KOReader n’a pas de liste de stockage en ligne où choisir un dossier. Utilisez Connecter Dropbox ou Connecter WebDAV."
 
 #: aleph_cloud_sync.lua
 msgid "no folder chosen"
 msgstr "aucun dossier choisi"
 
 #: aleph_cloud_sync.lua
-msgid "Aleph sync: choose a Dropbox folder first (Tools > Aleph sync)."
-msgstr "Synchronisation Aleph : choisissez d'abord un dossier Dropbox (Outils > Aleph sync)."
+msgid "connected (Aleph's folder in Apps)"
+msgstr "connecté (dossier d’Aleph dans Applications)"
+
+#: aleph_cloud_sync.lua
+msgid "Aleph sync: connect Dropbox or WebDAV first (Tools > Aleph sync)."
+msgstr "Aleph sync : connectez d’abord Dropbox ou WebDAV (Outils > Aleph sync)."
 
 #: aleph_cloud_sync.lua
 msgid "Aleph sync is already running. It says when it is done."
@@ -4036,6 +5234,10 @@ msgstr "Aleph sync : %1 livre(s) mis à jour pour l'instant, ça continue…"
 #: aleph_cloud_sync.lua
 msgid "Aleph sync: sending %1 book(s)..."
 msgstr "Synchronisation Aleph : envoi de %1 livre(s)..."
+
+#: aleph_cloud_sync.lua
+msgid "Books sync with BookOrbit while BookOrbit sync is on (Settings > Library)."
+msgstr "Les livres se synchronisent avec BookOrbit tant que la synchronisation BookOrbit est activée (Réglages > Bibliothèque)."
 
 #: aleph_cloud_sync.lua
 msgid "Aleph sync: nothing to send."
@@ -4077,18 +5279,6 @@ msgstr[1] "%1 surlignages sont dans une partie du livre qui diffère entre les d
 
 #: aleph_cloud_sync.lua
 msgid ""
-"%1 is at %2%.\n"
-"You are at %3%.\n"
-"\n"
-"Go there?"
-msgstr ""
-"%1 est à %2 %.\n"
-"Vous êtes à %3 %.\n"
-"\n"
-"Y aller ?"
-
-#: aleph_cloud_sync.lua
-msgid ""
 "%1 is at about %2%.\n"
 "You are at %3%.\n"
 "\n"
@@ -4102,10 +5292,6 @@ msgstr ""
 #: aleph_cloud_sync.lua
 msgid "Highlights only"
 msgstr "Surlignages seulement"
-
-#: aleph_cloud_sync.lua
-msgid "Go"
-msgstr "Aller"
 
 #: aleph_cloud_sync.lua
 msgid "%1 has %2 highlight or note for this book that is not here yet."
@@ -4257,7 +5443,7 @@ msgstr "Calibre-Web a répondu par une erreur. Réessayez dans un instant."
 msgid "The book could not be saved in the download folder."
 msgstr "Le livre n'a pas pu être enregistré dans le dossier de téléchargement."
 
-#: aleph_cweb_page.lua
+#: aleph_cweb_page.lua aleph_webdav_library.lua
 msgid "This book is already being downloaded."
 msgstr "Ce livre est déjà en cours de téléchargement."
 
@@ -4298,6 +5484,14 @@ msgid "Calibre-Web could not be read: the e-reader ran short of memory. Restart 
 msgstr "Impossible de lire Calibre-Web : la liseuse a manqué de mémoire. Redémarrez KOReader, puis vérifiez Calibre-Web à nouveau."
 
 #: aleph_cweb_page.lua
+msgid "The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port."
+msgstr "La connexion a été coupée. Vérifiez que l’adresse commence par http:// (et non https://, sauf si votre serveur l’utilise) et a le bon port."
+
+#: aleph_cweb_page.lua
+msgid "The connection was dropped. Check that the address starts with http:// (not https://, unless your server uses it) and has the right port (Calibre-Web: 8083)."
+msgstr "La connexion a été coupée. Vérifiez que l’adresse commence par http:// (et non https://, sauf si votre serveur l’utilise) et a le bon port (Calibre-Web : 8083)."
+
+#: aleph_cweb_page.lua
 msgid "Calibre-Web answered with an error (%1). Try again in a moment."
 msgstr "Calibre-Web a répondu par une erreur (%1). Réessayez dans un instant."
 
@@ -4321,7 +5515,7 @@ msgstr "Charger plus"
 msgid "Updating…"
 msgstr "Mise à jour…"
 
-#: aleph_cweb_page.lua aleph_detail.lua
+#: aleph_cweb_page.lua aleph_detail.lua aleph_webdav_library.lua
 msgid "Downloading…"
 msgstr "Téléchargement…"
 
@@ -4344,10 +5538,6 @@ msgstr "Configurez d'abord Calibre-Web : Réglages → Bibliothèque → Calibre
 #: aleph_cweb_page.lua
 msgid "Search Calibre-Web"
 msgstr "Rechercher dans Calibre-Web"
-
-#: aleph_cweb_page.lua
-msgid "“%1”"
-msgstr "« %1 »"
 
 #: aleph_dates.lua
 msgctxt "Date: short month, day"
@@ -4398,6 +5588,10 @@ msgid "another copy of the file"
 msgstr "une autre copie du fichier"
 
 #: aleph_detail.lua
+msgid "Reread"
+msgstr "Relecture"
+
+#: aleph_detail.lua
 msgid "Not started here"
 msgstr "Pas commencé ici"
 
@@ -4417,7 +5611,7 @@ msgstr "Auteur inconnu"
 msgid "Details"
 msgstr "Détails"
 
-#: aleph_detail.lua
+#: aleph_detail.lua aleph_goal_page.lua aleph_year_books.lua
 msgid "Read again"
 msgstr "Relire"
 
@@ -4612,6 +5806,178 @@ msgctxt "Reading DNA"
 msgid "Avid Reader"
 msgstr "Lecteur avide"
 
+#: aleph_dropbox_connect.lua
+msgid "Connect Aleph to Dropbox"
+msgstr "Connecter Aleph à Dropbox"
+
+#: aleph_dropbox_connect.lua
+msgid "Sign in to Dropbox and tap Allow."
+msgstr "Connectez-vous à Dropbox et touchez Autoriser."
+
+#: aleph_dropbox_connect.lua
+msgid "Connect to Dropbox"
+msgstr "Se connecter à Dropbox"
+
+#: aleph_dropbox_connect.lua
+msgid "Dropbox then shows a code. Copy it, come back to this page and paste it here:"
+msgstr "Dropbox affiche ensuite un code. Copiez-le, revenez sur cette page et collez-le ici :"
+
+#: aleph_dropbox_connect.lua
+msgid "Code from Dropbox"
+msgstr "Code de Dropbox"
+
+#: aleph_dropbox_connect.lua
+msgid "Send to my e-reader"
+msgstr "Envoyer à ma liseuse"
+
+#: aleph_dropbox_connect.lua
+msgid "Aleph only gets its own folder in your Dropbox (Apps/Aleph), not your other files."
+msgstr "Aleph n’accède qu’à son propre dossier dans votre Dropbox (Applications/Aleph), pas à vos autres fichiers."
+
+#: aleph_dropbox_connect.lua
+msgid "Use this only on your own Wi-Fi (at home), not on a public or shared one."
+msgstr "N’utilisez ceci que sur votre propre Wi-Fi (chez vous), pas sur un réseau public ou partagé."
+
+#: aleph_dropbox_connect.lua
+msgid "Not here"
+msgstr "Pas ici"
+
+#: aleph_dropbox_connect.lua
+msgid "Open the address shown on your e-reader."
+msgstr "Ouvrez l’adresse affichée sur votre liseuse."
+
+#: aleph_dropbox_connect.lua
+msgid "No code"
+msgstr "Pas de code"
+
+#: aleph_dropbox_connect.lua
+msgid "Paste the code Dropbox showed after Allow, then send it again."
+msgstr "Collez le code que Dropbox a affiché après Autoriser, puis renvoyez-le."
+
+#: aleph_dropbox_connect.lua
+msgid "Code sent"
+msgstr "Code envoyé"
+
+#: aleph_dropbox_connect.lua
+msgid "Look at your e-reader: it finishes connecting there. You can close this page."
+msgstr "Regardez votre liseuse : la connexion s’y termine. Vous pouvez fermer cette page."
+
+#: aleph_dropbox_connect.lua
+msgid "Disconnect Dropbox?"
+msgstr "Déconnecter Dropbox ?"
+
+#: aleph_dropbox_connect.lua
+msgid "Aleph sync stops on this e-reader, and Aleph forgets its Dropbox sign-in here. Your files in Dropbox stay where they are."
+msgstr "La synchronisation Aleph s’arrête sur cette liseuse et Aleph oublie ici sa connexion à Dropbox. Vos fichiers dans Dropbox restent où ils sont."
+
+#: aleph_dropbox_connect.lua aleph_webdav_connect.lua
+msgid "Disconnect"
+msgstr "Déconnecter"
+
+#: aleph_dropbox_connect.lua
+msgid "Disconnected. Dropbox withdrew this sign-in too."
+msgstr "Déconnecté. Dropbox a aussi retiré cette connexion."
+
+#: aleph_dropbox_connect.lua
+msgid "Disconnected here. Dropbox could not be told (no Wi-Fi?)."
+msgstr "Déconnecté ici. Dropbox n’a pas pu être prévenu (pas de Wi-Fi ?)."
+
+#: aleph_dropbox_connect.lua
+msgid "To remove Aleph's access to your Dropbox completely (also for your other e-reader): dropbox.com → Settings → Connected apps → Aleph → Disconnect."
+msgstr "Pour retirer complètement l’accès d’Aleph à votre Dropbox (aussi pour l’autre liseuse) : dropbox.com → Paramètres → Applications connectées → Aleph → Déconnecter."
+
+#: aleph_dropbox_connect.lua
+msgid "This Dropbox was set up by hand in KOReader's Cloud storage, which still keeps its sign-in: remove it there too (long-press it → %1)."
+msgstr "Ce Dropbox a été configuré à la main dans le Stockage en ligne de KOReader, qui garde encore sa connexion : retirez-le là aussi (appui long → %1)."
+
+#: aleph_dropbox_connect.lua
+msgid "Remove server"
+msgstr "Supprimer le serveur"
+
+#: aleph_dropbox_connect.lua
+msgid "Dropbox disconnected"
+msgstr "Dropbox déconnecté"
+
+#: aleph_dropbox_connect.lua
+msgid "Connecting to Dropbox…"
+msgstr "Connexion à Dropbox…"
+
+#: aleph_dropbox_connect.lua
+msgid "Confirm the account on this e-reader."
+msgstr "Confirmez le compte sur cette liseuse."
+
+#: aleph_dropbox_connect.lua
+msgid "Connect this Dropbox account?"
+msgstr "Connecter ce compte Dropbox ?"
+
+#: aleph_dropbox_connect.lua
+msgid "If this is not your account, tap Cancel."
+msgstr "Si ce n’est pas votre compte, touchez Annuler."
+
+#: aleph_dropbox_connect.lua aleph_webdav_connect.lua
+msgid "Connect"
+msgstr "Connecter"
+
+#: aleph_dropbox_connect.lua
+msgid "Not connected: that sign-in was withdrawn. Tap Connect to Dropbox on the page to try again."
+msgstr "Non connecté : cette connexion a été retirée. Touchez Se connecter à Dropbox sur la page pour réessayer."
+
+#: aleph_dropbox_connect.lua
+msgid "Could not finish connecting (%1). Check Wi-Fi and try again."
+msgstr "Impossible de terminer la connexion (%1). Vérifiez le Wi-Fi et réessayez."
+
+#: aleph_dropbox_connect.lua
+msgid "Dropbox did not accept that code (it works once, for a few minutes). Tap Connect to Dropbox again for a new one."
+msgstr "Dropbox n’a pas accepté ce code (il ne sert qu’une fois, pendant quelques minutes). Touchez à nouveau Se connecter à Dropbox pour en obtenir un autre."
+
+#: aleph_dropbox_connect.lua
+msgid "Dropbox is connected. Aleph sync is on: do the same on your other e-reader."
+msgstr "Dropbox est connecté. La synchronisation Aleph est activée : faites de même sur votre autre liseuse."
+
+#: aleph_dropbox_connect.lua
+msgid "Stopped listening after %1 minutes. Open Connect Dropbox again."
+msgstr "Écoute arrêtée après %1 minutes. Rouvrez Connecter Dropbox."
+
+#: aleph_dropbox_connect.lua aleph_goodreads.lua
+msgid "Could not listen on the network: %1"
+msgstr "Impossible d'écouter sur le réseau : %1"
+
+#: aleph_dropbox_connect.lua aleph_goodreads.lua
+msgid "Waiting… (listens for %1 minutes)"
+msgstr "En attente… (écoute pendant %1 minutes)"
+
+#: aleph_dropbox_connect.lua main.lua
+msgid "Connect Dropbox"
+msgstr "Connecter Dropbox"
+
+#: aleph_dropbox_connect.lua
+msgid "On your phone or computer, on the same Wi-Fi as this e-reader, scan this code or open the address below. Then follow the page: connect to Dropbox, tap Allow, and paste the code Dropbox shows."
+msgstr "Sur votre téléphone ou ordinateur, sur le même Wi-Fi que cette liseuse, scannez ce code ou ouvrez l’adresse ci-dessous. Suivez ensuite la page : connectez-vous à Dropbox, touchez Autoriser et collez le code affiché par Dropbox."
+
+#: aleph_dropbox_connect.lua aleph_goodreads.lua
+msgid "The address could not be found: check that Wi-Fi is connected."
+msgstr "Adresse introuvable : vérifiez que le Wi-Fi est connecté."
+
+#: aleph_dropbox_connect.lua
+msgid "Type the code here"
+msgstr "Saisir le code ici"
+
+#: aleph_dropbox_connect.lua aleph_goodreads.lua aleph_sync_chain.lua
+msgid "Stop"
+msgstr "Arrêter"
+
+#: aleph_dropbox_connect.lua
+msgid "Connect Dropbox cannot start here"
+msgstr "Connecter Dropbox ne peut pas démarrer ici"
+
+#: aleph_dropbox_connect.lua
+msgid "This device gives Aleph no secure random numbers, which the connection needs to be safe. Set up Dropbox the manual way instead (see Aleph's wiki: Connect Dropbox to KOReader)."
+msgstr "Cet appareil ne fournit pas à Aleph de nombres aléatoires sûrs, nécessaires pour une connexion sûre. Configurez Dropbox manuellement (voir le wiki d’Aleph : Connect Dropbox to KOReader)."
+
+#: aleph_dropbox_connect.lua
+msgid "too many wrong addresses"
+msgstr "trop d’adresses erronées"
+
 #: aleph_duplicates.lua aleph_repair.lua
 msgid "… and %1 more"
 msgstr "… et %1 de plus"
@@ -4687,6 +6053,10 @@ msgid "Move every extra copy to the trash (%1 files, keeps the ★ of each)"
 msgstr "Déplacer toutes les copies en trop vers la corbeille (%1 fichiers, garde le ★ de chacun)"
 
 #: aleph_duplicates.lua
+msgid "%1 — %2 (%3 copies with the same Calibre or Goodreads id: check which to keep)"
+msgstr "%1 — %2 (%3 copies avec le même id Calibre ou Goodreads : choisissez laquelle garder)"
+
+#: aleph_duplicates.lua
 msgid "%1 — %2 (%3 copies)"
 msgstr "%1 — %2 (%3 copies)"
 
@@ -4714,9 +6084,139 @@ msgstr "Jeu"
 msgid "No plugins are installed."
 msgstr "Aucune extension n'est installée."
 
+#: aleph_goal_page.lua
+msgid "Added by hand"
+msgstr "Ajouté à la main"
+
+#: aleph_goal_page.lua
+msgid "From Goodreads"
+msgstr "De Goodreads"
+
+#: aleph_goal_page.lua
+msgid "Kept from an earlier copy of the file"
+msgstr "Conservé d'une copie précédente du fichier"
+
+#: aleph_goal_page.lua
+msgid "Title not known yet"
+msgstr "Titre pas encore connu"
+
+#: aleph_goal_page.lua
+msgid "On %1"
+msgstr "Sur %1"
+
+#: aleph_goal_page.lua aleph_sync_chain.lua
+msgid "the other e-reader"
+msgstr "l'autre liseuse"
+
+#: aleph_goal_page.lua
+msgid "Reading goal"
+msgstr "Objectif de lecture"
+
+#: aleph_goal_page.lua
+msgid "%1 of %2 books in %3"
+msgstr "%1 sur %2 livres en %3"
+
+#: aleph_goal_page.lua
+msgid "Add a book"
+msgstr "Ajouter un livre"
+
+#: aleph_goal_page.lua
+msgid "Folders not counted"
+msgstr "Dossiers non comptés"
+
+#: aleph_goal_page.lua
+msgid "Year in books"
+msgstr "Année en livres"
+
+#: aleph_goal_page.lua
+msgid "Not counted"
+msgstr "Non comptés"
+
+#: aleph_goal_page.lua
+msgid "No books finished in %1 yet."
+msgstr "Aucun livre terminé en %1 pour l'instant."
+
+#: aleph_goal_page.lua
+msgid "Now counted in %1."
+msgstr "Compté maintenant en %1."
+
+#: aleph_goal_page.lua
+msgid "Don't count it"
+msgstr "Ne pas le compter"
+
+#: aleph_goal_page.lua
+msgid "Count it again"
+msgstr "Le compter à nouveau"
+
+#: aleph_goal_page.lua
+msgid "Remove from the record"
+msgstr "Retirer de l'historique"
+
+#: aleph_goal_page.lua
+msgid "Remove this book from the record of finished books? It no longer counts for any year."
+msgstr "Retirer ce livre de l'historique des livres finis ? Il ne compte plus pour aucune année."
+
+#: aleph_goal_page.lua
+msgid "Its day is changed on the e-reader that finished it"
+msgstr "Son jour se change sur la liseuse où il a été fini"
+
+#: aleph_goal_page.lua
+msgid "Added: %1"
+msgstr "Ajouté : %1"
+
+#: aleph_goal_page.lua
+msgid "Which book did you read again?"
+msgstr "Quel livre avez-vous relu ?"
+
+#: aleph_goal_page.lua
+msgid "The library could not be opened to choose a book."
+msgstr "La bibliothèque n'a pas pu s'ouvrir pour choisir un livre."
+
+#: aleph_goal_page.lua
+msgid "Book read elsewhere: title"
+msgstr "Livre lu ailleurs : titre"
+
+#: aleph_goal_page.lua
+msgid "Author (or leave empty)"
+msgstr "Auteur (ou laissez vide)"
+
+#: aleph_goal_page.lua
+msgid "A book on this device, read again"
+msgstr "Un livre de cet appareil, relu"
+
+#: aleph_goal_page.lua
+msgid "A book read elsewhere (paper, audiobook)"
+msgstr "Un livre lu ailleurs (papier, livre audio)"
+
+#: aleph_goal_page.lua
+msgid "Count again: %1"
+msgstr "Compter à nouveau : %1"
+
+#: aleph_goal_page.lua
+msgid "Add a folder…"
+msgstr "Ajouter un dossier…"
+
+#: aleph_goal_page.lua
+msgid "Folder not counted. 1 book taken off the record."
+msgid_plural "Folder not counted. %1 books taken off the record."
+msgstr[0] "Dossier non compté. 1 livre retiré de l'historique."
+msgstr[1] "Dossier non compté. %1 livres retirés de l'historique."
+
+#: aleph_goal_page.lua
+msgid "Folder not counted."
+msgstr "Dossier non compté."
+
+#: aleph_goal_page.lua
+msgid "Books in these folders are never counted (articles, Wallabag, News downloader)."
+msgstr "Les livres de ces dossiers ne comptent jamais (articles, Wallabag, News downloader)."
+
 #: aleph_goodreads.lua
 msgid "A wrong code was sent (%1 tries left)."
 msgstr "Un code erroné a été envoyé (%1 essais restants)."
+
+#: aleph_goodreads.lua
+msgid "An old version of the browser extension tried to send the cookie unencrypted: update it to 1.1.0 or newer."
+msgstr "Une ancienne version de l'extension du navigateur a essayé d'envoyer le cookie sans chiffrement : mettez-la à jour vers la 1.1.0 ou plus récente."
 
 #: aleph_goodreads.lua
 msgid "What arrived was not a cookie. Sign in to goodreads.com in that browser and send again."
@@ -4739,14 +6239,6 @@ msgid "Stopped listening after %1 minutes. Open this screen again to try once mo
 msgstr "Écoute arrêtée après %1 minutes. Rouvrez cet écran pour réessayer."
 
 #: aleph_goodreads.lua
-msgid "Could not listen on the network: %1"
-msgstr "Impossible d'écouter sur le réseau : %1"
-
-#: aleph_goodreads.lua
-msgid "Waiting… (listens for %1 minutes)"
-msgstr "En attente… (écoute pendant %1 minutes)"
-
-#: aleph_goodreads.lua
 msgid "Receive Goodreads cookie"
 msgstr "Recevoir le cookie Goodreads"
 
@@ -4763,16 +6255,12 @@ msgid "Code"
 msgstr "Code"
 
 #: aleph_goodreads.lua
-msgid "The address could not be found: check that Wi-Fi is connected."
-msgstr "Adresse introuvable : vérifiez que le Wi-Fi est connecté."
+msgid "The computer must be on the same network. The extension (1.1.0 or newer) encrypts the cookie with this code, which never crosses the network: keep it to yourself. Keep this screen open until it arrives."
+msgstr "L'ordinateur doit être sur le même réseau. L'extension (1.1.0 ou plus récente) chiffre le cookie avec ce code, qui ne passe jamais par le réseau : gardez-le pour vous. Laissez cet écran ouvert jusqu'à son arrivée."
 
 #: aleph_goodreads.lua
-msgid "The computer must be on the same network. The cookie crosses it unencrypted, so use this on a network you trust. Keep this screen open until it arrives."
-msgstr "L'ordinateur doit être sur le même réseau. Le cookie le traverse sans chiffrement : utilisez ceci sur un réseau de confiance. Gardez cet écran ouvert jusqu'à son arrivée."
-
-#: aleph_goodreads.lua aleph_sync_chain.lua
-msgid "Stop"
-msgstr "Arrêter"
+msgid "This device gives Aleph no secure random numbers, which the code needs, so the cookie cannot be received here."
+msgstr "Cet appareil ne fournit pas à Aleph de nombres aléatoires sûrs, nécessaires au code : le cookie ne peut donc pas être reçu ici."
 
 #: aleph_goodreads_import.lua
 msgid "This file is not Goodreads' library export: its first row should have columns such as Title, Author and Exclusive Shelf."
@@ -4913,30 +6401,6 @@ msgid "Looking for the book on Goodreads…"
 msgstr "Recherche du livre sur Goodreads…"
 
 #: aleph_goodreads_send.lua
-msgid "Goodreads could not be reached. Check the connection and try again."
-msgstr "Goodreads est injoignable. Vérifiez la connexion et réessayez."
-
-#: aleph_goodreads_send.lua
-msgid "Search on Goodreads"
-msgstr "Chercher sur Goodreads"
-
-#: aleph_goodreads_send.lua
-msgid "Searching Goodreads…"
-msgstr "Recherche sur Goodreads…"
-
-#: aleph_goodreads_send.lua
-msgid "Which book is it on Goodreads?"
-msgstr "Quel est ce livre sur Goodreads ?"
-
-#: aleph_goodreads_send.lua
-msgid "Nothing found. Search with other words below."
-msgstr "Rien trouvé. Cherchez avec d'autres mots ci-dessous."
-
-#: aleph_goodreads_send.lua
-msgid "Search with other words…"
-msgstr "Chercher avec d'autres mots…"
-
-#: aleph_goodreads_send.lua
 msgid "This book is On hold here, and the Goodreads account has no Did not finish shelf to put it on."
 msgstr "Ce livre est En pause ici, et le compte Goodreads n'a pas d'étagère Did not finish où le mettre."
 
@@ -4981,14 +6445,6 @@ msgid "Sending to Goodreads…"
 msgstr "Envoi à Goodreads…"
 
 #: aleph_goodreads_send.lua
-msgid ""
-"Goodreads did not take it.\n"
-"%1"
-msgstr ""
-"Goodreads ne l'a pas accepté.\n"
-"%1"
-
-#: aleph_goodreads_send.lua
 msgid "Status sent, but the rating was not: %1"
 msgstr "Statut envoyé, mais pas la note : %1"
 
@@ -5007,10 +6463,6 @@ msgstr "Envoyé à Goodreads : %1, %2 étoiles"
 #: aleph_goodreads_send.lua
 msgid "Sent to Goodreads: %1"
 msgstr "Envoyé à Goodreads : %1"
-
-#: aleph_goodreads_track.lua aleph_gr.lua aleph_reader_sheet.lua aleph_settings_page.lua
-msgid "Goodreads"
-msgstr ""
 
 #: aleph_goodreads_track.lua
 msgid ""
@@ -5047,10 +6499,6 @@ msgstr ""
 "Aleph tient désormais Goodreads à jour lui-même, avec la connexion, les réglages et les liens de livres de l'extension. Avec les deux activés, des choses pourraient être envoyées deux fois.\n"
 "\n"
 "Désactiver l'extension Goodreads ? Elle s'arrête au prochain démarrage de KOReader. Elle peut être réactivée dans Outils → Gestion des extensions."
-
-#: aleph_gr.lua aleph_settings_page.lua
-msgid "Turn off"
-msgstr "Désactiver"
 
 #: aleph_gr.lua
 msgid "KOReader needs to restart to turn the Goodreads plugin off."
@@ -5261,6 +6709,14 @@ msgid "Under each colour; smaller when long, left out when they do not fit"
 msgstr "Sous chaque couleur ; plus petits s'ils sont longs, omis s'ils ne tiennent pas"
 
 #: aleph_hlmenu_page.lua
+msgid "Colour names in Bookmarks"
+msgstr "Noms des couleurs dans Signets"
+
+#: aleph_hlmenu_page.lua
+msgid "Under the colour circles; on by default on black-and-white screens"
+msgstr "Sous les cercles de couleur ; activé par défaut sur les écrans noir et blanc"
+
+#: aleph_hlmenu_page.lua
 msgid "Always there: it has everything else"
 msgstr "Toujours là : il a tout le reste"
 
@@ -5336,9 +6792,29 @@ msgstr "Impossible de démarrer Syncthing."
 msgid "Turn on Reading insights or KOReader's Reading statistics plugin (Plugin management) to open this from here."
 msgstr "Activez Reading insights ou l'extension Statistiques de lecture de KOReader (Gestion des extensions) pour ouvrir ceci d'ici."
 
-#: aleph_library_view.lua aleph_search.lua aleph_xr_page.lua
-msgid "Page %1"
-msgstr "Page %1"
+#: aleph_kindle_library.lua
+msgid "This book is only in your Kindle account, not on this Kindle. Download it on the Kindle first."
+msgstr "Ce livre est seulement dans votre compte Kindle, pas sur ce Kindle. Téléchargez-le d’abord sur le Kindle."
+
+#: aleph_kindle_library.lua
+msgid "This book's DRM format cannot be opened in KOReader."
+msgstr "Le format DRM de ce livre ne peut pas être ouvert dans KOReader."
+
+#: aleph_kindle_library.lua
+msgid "This Kindle file format cannot be opened in KOReader."
+msgstr "Ce format de fichier Kindle ne peut pas être ouvert dans KOReader."
+
+#: aleph_kindle_library.lua
+msgid "To open Kindle books, install the Kindle Virtual Library plugin (kindle.koplugin) and turn it on."
+msgstr "Pour ouvrir les livres Kindle, installez le plugin Kindle Virtual Library (kindle.koplugin) et activez-le."
+
+#: aleph_kindle_library.lua
+msgid "This book's file is no longer on this Kindle. Refresh the library."
+msgstr "Le fichier de ce livre n’est plus sur ce Kindle. Actualisez la bibliothèque."
+
+#: aleph_kindle_library.lua
+msgid "This book cannot be opened."
+msgstr "Ce livre ne peut pas être ouvert."
 
 #: aleph_library_view.lua
 msgid "of %1"
@@ -5572,14 +7048,6 @@ msgstr "mode nuit %1–%2"
 msgid "Off while the night-profile patch is installed"
 msgstr "Désactivé tant que le patch night-profile est installé"
 
-#: aleph_night.lua aleph_settings_page.lua
-msgid "Off"
-msgstr "Désactivé"
-
-#: aleph_night.lua aleph_settings_page.lua
-msgid "On"
-msgstr "Activé"
-
 #: aleph_night.lua
 msgid "light %1%"
 msgstr "lumière %1 %"
@@ -5672,6 +7140,58 @@ msgstr "Menu de KOReader"
 msgid "All of KOReader's settings and tools"
 msgstr "Tous les réglages et outils de KOReader"
 
+#: aleph_picture_widget.lua
+msgid "This picture file is too large for an e-reader. Choose a smaller one."
+msgstr "Ce fichier image est trop lourd pour une liseuse. Choisissez-en un plus petit."
+
+#: aleph_picture_widget.lua
+msgid "Aleph could not read this picture's size, so it is not used. Try a PNG or JPEG."
+msgstr "Aleph n’a pas pu lire la taille de cette image ; elle n’est donc pas utilisée. Essayez un PNG ou un JPEG."
+
+#: aleph_picture_widget.lua
+msgid "This picture is too large for this e-reader (%1 × %2). Choose one up to about %3 megapixels."
+msgstr "Cette image est trop grande pour cette liseuse (%1 × %2). Choisissez-en une d’environ %3 mégapixels au plus."
+
+#: aleph_picture_widget.lua
+msgid "This is not a picture Aleph can show."
+msgstr "Ce n’est pas une image qu’Aleph peut afficher."
+
+#: aleph_picture_widget.lua
+msgid "The picture could not be copied."
+msgstr "L’image n’a pas pu être copiée."
+
+#: aleph_picture_widget.lua
+msgid "The picture could not be shown"
+msgstr "L’image n’a pas pu être affichée"
+
+#: aleph_picture_widget.lua
+msgid "Tap to choose a picture"
+msgstr "Touchez pour choisir une image"
+
+#: aleph_picture_widget.lua aleph_wallpaper.lua
+msgid "Choose a picture"
+msgstr "Choisissez une image"
+
+#: aleph_picture_widget.lua aleph_wallpaper.lua
+msgid ""
+"The picture could not be copied.\n"
+"%1"
+msgstr ""
+"L'image n'a pas pu être copiée.\n"
+"%1"
+
+#: aleph_picture_widget.lua aleph_wallpaper.lua
+msgid "Change picture"
+msgstr "Changer d'image"
+
+#: aleph_picture_widget.lua
+msgid "Show the whole picture"
+msgstr "Afficher l’image entière"
+
+#: aleph_picture_widget.lua
+msgid "Fill the tile"
+msgstr "Remplir le widget"
+
 #: aleph_pins.lua
 msgid "Bring back this book's pins?"
 msgstr "Récupérer les épingles de ce livre ?"
@@ -5749,10 +7269,6 @@ msgid "This page could not be drawn."
 msgstr "Cette page n'a pas pu être dessinée."
 
 #: aleph_pins.lua
-msgid "Picture"
-msgstr "Image"
-
-#: aleph_pins.lua
 msgid "Remove pin"
 msgstr "Retirer l'épingle"
 
@@ -5819,10 +7335,6 @@ msgstr "%1 · 1 page restante"
 #: aleph_reader_sheet.lua
 msgid "%1 · %2 pages left"
 msgstr "%1 · %2 pages restantes"
-
-#: aleph_reader_sheet.lua
-msgid "Bluetooth"
-msgstr ""
 
 #: aleph_reader_sheet.lua
 msgid "Bookmark this page"
@@ -5895,6 +7407,16 @@ msgstr "Aucun livre mal mis à jour trouvé."
 #: aleph_repair.lua
 msgid "%1 book(s) hold another book, but Calibre-Web has none of them under that name. Nothing changed."
 msgstr "%1 livre(s) contiennent un autre livre, mais Calibre-Web n'en a aucun sous ce nom. Rien n'a changé."
+
+#: aleph_repair.lua
+msgid ""
+"%1 book(s) need a fresh copy: their file holds another book, or carries the same id as other books. Download the right file from Calibre-Web over each? Reading positions and notes stay.\n"
+"\n"
+"%2"
+msgstr ""
+"%1 livre(s) ont besoin d'une nouvelle copie : leur fichier contient un autre livre, ou porte le même id que d'autres livres. Télécharger le bon fichier depuis Calibre-Web par-dessus chacun ? Les positions de lecture et les notes restent.\n"
+"\n"
+"%2"
 
 #: aleph_repair.lua
 msgid ""
@@ -6399,6 +7921,30 @@ msgid "Sunday"
 msgstr "Dimanche"
 
 #: aleph_settings_page.lua
+msgid "Standard widget sizes"
+msgstr "Tailles standard des widgets"
+
+#: aleph_settings_page.lua
+msgid "Each widget's own sizes (S, M, L…) when editing Home, instead of the width and height steppers"
+msgstr "Les tailles propres à chaque widget (S, M, L…) en modifiant l'Accueil, au lieu des réglages de largeur et de hauteur"
+
+#: aleph_settings_page.lua
+msgid "Move widgets freely"
+msgstr "Déplacer les widgets librement"
+
+#: aleph_settings_page.lua
+msgid "One Move button when editing Home: arrows move a widget to any cell, and Page to any page, instead of Earlier and Later"
+msgstr "Un seul bouton Déplacer en modifiant l’accueil : les flèches mènent un widget à n’importe quelle case, et Page à n’importe quelle page, au lieu d’Avant et Plus tard"
+
+#: aleph_settings_page.lua
+msgid "Book Marks in The Booksheet"
+msgstr "Book Marks dans The Booksheet"
+
+#: aleph_settings_page.lua
+msgid "Reviews from bookmarks.reviews among The Booksheet widget's headlines"
+msgstr "Critiques de bookmarks.reviews parmi les titres du widget The Booksheet"
+
+#: aleph_settings_page.lua
 msgid "Clock updates"
 msgstr "Mise à jour de l'horloge"
 
@@ -6461,6 +8007,18 @@ msgstr "Réinitialiser l'Accueil"
 #: aleph_settings_page.lua
 msgid "Back to the starting layout and outline tiles"
 msgstr "Retour à la disposition de départ et aux tuiles à contour"
+
+#: aleph_settings_page.lua
+msgid "Every colour"
+msgstr "Toutes les couleurs"
+
+#: aleph_settings_page.lua
+msgid "Highlight of the day colours"
+msgstr "Couleurs du Surlignage du jour"
+
+#: aleph_settings_page.lua
+msgid "Tap the colours to show; none chosen shows every colour."
+msgstr "Touchez les couleurs à afficher ; si aucune n’est choisie, toutes s’affichent."
 
 #: aleph_settings_page.lua
 msgid "The Night Profile patch (2-night-profile.lua) is installed: it does the same, so this stays off while it is there. Delete it from koreader/patches and restart KOReader to use the settings here."
@@ -6599,6 +8157,18 @@ msgid "Off: books show their title"
 msgstr "Désactivé : les livres affichent leur titre"
 
 #: aleph_settings_page.lua
+msgid "Sort series without articles"
+msgstr "Trier les séries sans les articles"
+
+#: aleph_settings_page.lua
+msgid "“The Expanse” under E, “La Passe-miroir” under P"
+msgstr "« The Expanse » à E, « La Passe-miroir » à P"
+
+#: aleph_settings_page.lua
+msgid "Off: “The Expanse” under T"
+msgstr "Désactivé : « The Expanse » à T"
+
+#: aleph_settings_page.lua
 msgid "Grid view"
 msgstr "Vue en grille"
 
@@ -6659,16 +8229,8 @@ msgid "Not set: Calibre-Web stays hidden"
 msgstr "Non défini : Calibre-Web reste caché"
 
 #: aleph_settings_page.lua
-msgid "Username"
-msgstr "Nom d'utilisateur"
-
-#: aleph_settings_page.lua
 msgid "None"
 msgstr "Aucun"
-
-#: aleph_settings_page.lua
-msgid "Password"
-msgstr "Mot de passe"
 
 #: aleph_settings_page.lua
 msgid "Saved"
@@ -6679,20 +8241,28 @@ msgid "Download folder"
 msgstr "Dossier de téléchargement"
 
 #: aleph_settings_page.lua
-msgid "Check the server's certificate"
-msgstr "Vérifier le certificat du serveur"
-
-#: aleph_settings_page.lua
-msgid "Off: the server is not verified"
-msgstr "Désactivé : le serveur n'est pas vérifié"
-
-#: aleph_settings_page.lua
 msgid "Browse and download from your BookOrbit in Aleph's menu, Go to → BookOrbit. Use an OPDS account made in BookOrbit under Settings → OPDS, not your usual login, and leave its sort order on Recently Added. Reading progress and highlights are not synced."
 msgstr "Parcourez et téléchargez depuis votre BookOrbit dans le menu d'Aleph, Aller à → BookOrbit. Utilisez un compte OPDS créé dans BookOrbit sous Settings → OPDS, pas votre identifiant habituel, et laissez son tri sur Recently Added. La progression et les surlignages ne sont pas synchronisés."
 
 #: aleph_settings_page.lua
 msgid "Browse and download from your Calibre-Web (or Calibre's content server) in Aleph's menu, Go to → Calibre-Web, and with its widget. Only while Wi-Fi is on. The password is kept as typed in KOReader's settings."
 msgstr "Parcourez et téléchargez depuis votre Calibre-Web (ou le serveur de contenu de Calibre) dans le menu d'Aleph, Aller à → Calibre-Web, et avec son widget. Seulement quand le Wi-Fi est allumé. Le mot de passe est conservé tel quel dans les réglages de KOReader."
+
+#: aleph_settings_page.lua aleph_webdav_connect.lua
+msgid "WebDAV library"
+msgstr "Bibliothèque WebDAV"
+
+#: aleph_settings_page.lua
+msgid "WebDAV folder"
+msgstr "Dossier WebDAV"
+
+#: aleph_settings_page.lua
+msgid "Not set: the WebDAV source stays hidden"
+msgstr "Non défini : la source WebDAV reste masquée"
+
+#: aleph_settings_page.lua
+msgid "The books in a folder of your WebDAV server (Nextcloud, Koofr, a NAS…), and in its subfolders, as a source of the Library. A Calibre library's folder shows titles, authors and covers. A tap downloads a book to the download folder above and opens it. Only while Wi-Fi is on."
+msgstr "Les livres d’un dossier de votre serveur WebDAV (Nextcloud, Koofr, un NAS…) et de ses sous-dossiers, comme source de la Bibliothèque. Le dossier d’une bibliothèque Calibre affiche titres, auteurs et couvertures. Un toucher télécharge le livre dans le dossier de téléchargement ci-dessus et l’ouvre. Seulement avec le Wi-Fi activé."
 
 #: aleph_settings_page.lua
 msgid "Status, finished dates and ratings from Goodreads' library export"
@@ -6705,10 +8275,6 @@ msgstr "Connexion à Goodreads"
 #: aleph_settings_page.lua
 msgid "Signed in"
 msgstr "Connecté"
-
-#: aleph_settings_page.lua
-msgid "Not signed in"
-msgstr "Non connecté"
 
 #: aleph_settings_page.lua
 msgid "The Goodreads plugin is still on"
@@ -6874,10 +8440,6 @@ msgstr "Proposer un résumé après une pause"
 msgid "Opening a book not read for this long asks whether to summarise the story so far"
 msgstr "Ouvrir un livre non lu depuis ce délai propose de résumer l'histoire jusqu'ici"
 
-#: aleph_settings_page.lua aleph_sync_status.lua
-msgid "Never"
-msgstr "Jamais"
-
 #: aleph_settings_page.lua
 msgid "1 week"
 msgstr "1 semaine"
@@ -7015,12 +8577,8 @@ msgid "Use it"
 msgstr "L'utiliser"
 
 #: aleph_settings_page.lua
-msgid "Turn off the certificate check?"
-msgstr "Désactiver la vérification du certificat ?"
-
-#: aleph_settings_page.lua
-msgid "Only for a server of your own with its own certificate. Without the check, someone on the same network could pose as your server and read your password."
-msgstr "Uniquement pour votre propre serveur avec son propre certificat. Sans vérification, quelqu'un sur le même réseau pourrait se faire passer pour votre serveur et lire votre mot de passe."
+msgid "Change the server or folder"
+msgstr "Changer de serveur ou de dossier"
 
 #: aleph_settings_page.lua
 msgid "Start Home from this layout?"
@@ -7199,10 +8757,6 @@ msgid " or "
 msgstr " ou "
 
 #: aleph_sync_chain.lua
-msgid "the other e-reader"
-msgstr "l'autre liseuse"
-
-#: aleph_sync_chain.lua
 msgid "Syncthing stopped."
 msgstr "Syncthing s'est arrêté."
 
@@ -7355,8 +8909,8 @@ msgid "off"
 msgstr "désactivée"
 
 #: aleph_sync_status.lua main.lua
-msgid "Dropbox folder: "
-msgstr "Dossier Dropbox : "
+msgid "Sync folder: "
+msgstr "Dossier de synchronisation : "
 
 #: aleph_sync_status.lua
 msgid "connected"
@@ -7595,18 +9149,6 @@ msgid "Checking for updates…"
 msgstr "Recherche de mises à jour…"
 
 #: aleph_wallpaper.lua
-msgid "Choose a picture"
-msgstr "Choisissez une image"
-
-#: aleph_wallpaper.lua
-msgid ""
-"The picture could not be copied.\n"
-"%1"
-msgstr ""
-"L'image n'a pas pu être copiée.\n"
-"%1"
-
-#: aleph_wallpaper.lua
 msgid "Wallpaper"
 msgstr "Fond d'écran"
 
@@ -7660,10 +9202,6 @@ msgstr "Clair"
 #: aleph_wallpaper.lua
 msgid "An edge in the other colour, for a busy picture"
 msgstr "Un bord de l'autre couleur, pour une image chargée"
-
-#: aleph_wallpaper.lua
-msgid "Change picture"
-msgstr "Changer d'image"
 
 #: aleph_weather.lua
 msgctxt "Weather"
@@ -7843,6 +9381,162 @@ msgstr "D'Open-Meteo, seulement avec le Wi-Fi déjà allumé, au plus une fois p
 msgid "Connect to Wi-Fi to update the weather."
 msgstr "Connectez-vous au Wi-Fi pour mettre à jour la météo."
 
+#: aleph_webdav_connect.lua
+msgid "Type the server's address, such as https://cloud.example.com/remote.php/dav/files/you"
+msgstr "Saisissez l’adresse du serveur, par exemple https://cloud.example.com/remote.php/dav/files/vous"
+
+#: aleph_webdav_connect.lua aleph_webdav_library.lua
+msgid "The server did not accept the user name or password."
+msgstr "Le serveur n’a pas accepté le nom d’utilisateur ou le mot de passe."
+
+#: aleph_webdav_connect.lua aleph_webdav_library.lua
+msgid "That folder is not on the WebDAV server."
+msgstr "Ce dossier n’existe pas sur le serveur WebDAV."
+
+#: aleph_webdav_connect.lua aleph_webdav_library.lua
+msgid "The server's certificate could not be checked."
+msgstr "Le certificat du serveur n’a pas pu être vérifié."
+
+#: aleph_webdav_connect.lua
+msgid "This address does not answer as a WebDAV server. Check the address (for Nextcloud it ends in /remote.php/dav/files/your-user-name)."
+msgstr "Cette adresse ne répond pas comme un serveur WebDAV. Vérifiez l’adresse (pour Nextcloud, elle se termine par /remote.php/dav/files/votre-nom-d-utilisateur)."
+
+#: aleph_webdav_connect.lua aleph_webdav_library.lua
+msgid "Turn on Wi-Fi first, then try again."
+msgstr "Activez d’abord le Wi-Fi, puis réessayez."
+
+#: aleph_webdav_connect.lua
+msgid "This address starts with http:// and is outside your home network: your user name, password and reading would travel unencrypted over the internet. Use https:// if the server offers it."
+msgstr "Cette adresse commence par http:// et se trouve hors de votre réseau domestique : votre nom d’utilisateur, votre mot de passe et votre lecture voyageraient sans chiffrement sur Internet. Utilisez https:// si le serveur le propose."
+
+#: aleph_webdav_connect.lua
+msgid "Checking the WebDAV server…"
+msgstr "Vérification du serveur WebDAV…"
+
+#: aleph_webdav_connect.lua
+msgid "WebDAV not connected"
+msgstr "WebDAV non connecté"
+
+#: aleph_webdav_connect.lua
+msgid "Address, such as https://cloud.example.com/remote.php/dav/files/you"
+msgstr "Adresse, par exemple https://cloud.example.com/remote.php/dav/files/vous"
+
+#: aleph_webdav_connect.lua
+msgid "User name"
+msgstr "Nom d’utilisateur"
+
+#: aleph_webdav_connect.lua
+msgid "Password (an app password if the server offers them)"
+msgstr "Mot de passe (un mot de passe d’application si le serveur en propose)"
+
+#: aleph_webdav_connect.lua
+msgid "Folder on the server, such as /Aleph sync"
+msgstr "Dossier sur le serveur, par exemple /Aleph sync"
+
+#: aleph_webdav_connect.lua main.lua
+msgid "Connect WebDAV"
+msgstr "Connecter WebDAV"
+
+#: aleph_webdav_connect.lua
+msgid "Aleph made the folder %1 on the server and will sync through it."
+msgstr "Aleph a créé le dossier %1 sur le serveur et synchronisera par lui."
+
+#: aleph_webdav_connect.lua
+msgid "Aleph will sync through this folder."
+msgstr "Aleph synchronisera par ce dossier."
+
+#: aleph_webdav_connect.lua
+msgid "Do the same on your other e-reader, with the same folder."
+msgstr "Faites de même sur votre autre liseuse, avec le même dossier."
+
+#: aleph_webdav_connect.lua
+msgid "WebDAV connected"
+msgstr "WebDAV connecté"
+
+#: aleph_webdav_connect.lua
+msgid "Folder with your books, such as /Books"
+msgstr "Dossier de vos livres, par exemple /Livres"
+
+#: aleph_webdav_connect.lua
+msgid "WebDAV library set"
+msgstr "Bibliothèque WebDAV définie"
+
+#: aleph_webdav_connect.lua
+msgid "Your books show in the Library: tap the source at the top and choose WebDAV. A tap on a book downloads it to this e-reader and opens it."
+msgstr "Vos livres s’affichent dans la Bibliothèque : touchez la source en haut et choisissez WebDAV. Un toucher sur un livre le télécharge sur cette liseuse et l’ouvre."
+
+#: aleph_webdav_connect.lua
+msgid "Disconnect WebDAV?"
+msgstr "Déconnecter WebDAV ?"
+
+#: aleph_webdav_connect.lua
+msgid "Aleph sync stops on this e-reader, and Aleph forgets the server's address and password here. Your files on the server stay where they are."
+msgstr "Aleph sync s’arrête sur cette liseuse, et Aleph oublie ici l’adresse et le mot de passe du serveur. Vos fichiers sur le serveur restent où ils sont."
+
+#: aleph_webdav_library.lua
+msgid "%1 folder(s) of your WebDAV library could not be read: their books are missing from the list."
+msgstr "%1 dossier(s) de votre bibliothèque WebDAV n’ont pas pu être lus : leurs livres manquent dans la liste."
+
+#: aleph_webdav_library.lua
+msgid "Your WebDAV library is larger than Aleph lists (%1 books, %2 folders): only part of it shows."
+msgstr "Votre bibliothèque WebDAV est plus grande que ce qu’Aleph affiche (%1 livres, %2 dossiers) : seule une partie apparaît."
+
+#: aleph_webdav_library.lua
+msgid "Folders more than %1 levels down are not listed: their books are missing."
+msgstr "Les dossiers à plus de %1 niveaux de profondeur ne sont pas listés : leurs livres manquent."
+
+#: aleph_webdav_library.lua
+msgid "Turn on Wi-Fi to see the books on your WebDAV server."
+msgstr "Activez le Wi-Fi pour voir les livres de votre serveur WebDAV."
+
+#: aleph_webdav_library.lua
+msgid "Choose a download folder first (Settings > Calibre-Web)."
+msgstr "Choisissez d’abord un dossier de téléchargement (Réglages > Calibre-Web)."
+
+#: aleph_webdav_library.lua
+msgid "The file that arrived is damaged; nothing was kept."
+msgstr "Le fichier reçu est endommagé ; rien n’a été gardé."
+
+#: aleph_webdav_library.lua
+msgid "There is not enough room on this e-reader for this book."
+msgstr "Il n’y a pas assez de place sur cette liseuse pour ce livre."
+
+#: aleph_webdav_library.lua
+msgid "The file is larger than the server said, or too large; nothing was kept."
+msgstr "Le fichier est plus gros que ce qu’indiquait le serveur, ou trop gros ; rien n’a été gardé."
+
+#: aleph_webdav_library.lua
+msgid "The book could not be checked after it arrived (memory short?); nothing was kept. Try again."
+msgstr "Le livre n’a pas pu être vérifié à son arrivée (mémoire insuffisante ?) ; rien n’a été gardé. Réessayez."
+
+#: aleph_webdav_library.lua
+msgid ""
+"The book could not be downloaded.\n"
+"%1"
+msgstr ""
+"Le livre n’a pas pu être téléchargé.\n"
+"%1"
+
+#: aleph_webdav_library.lua
+msgid "Download this book (%1, %2) from your WebDAV server and open it?"
+msgstr "Télécharger ce livre (%1, %2) depuis votre serveur WebDAV et l’ouvrir ?"
+
+#: aleph_webdav_library.lua
+msgid "Download this book from your WebDAV server and open it?"
+msgstr "Télécharger ce livre depuis votre serveur WebDAV et l’ouvrir ?"
+
+#: aleph_webdav_library.lua
+msgid "Download and open"
+msgstr "Télécharger et ouvrir"
+
+#: aleph_webdav_library.lua
+msgid "Downloaded: %1."
+msgstr "Téléchargés : %1."
+
+#: aleph_webdav_library.lua
+msgid "Not downloaded: %1."
+msgstr "Non téléchargés : %1."
+
 #: aleph_xr_page.lua
 msgid "People"
 msgstr "Personnes"
@@ -7968,12 +9662,12 @@ msgid "%1 mentions so far"
 msgstr "%1 mentions jusqu'ici"
 
 #: aleph_xr_page.lua
-msgid "Also: %1"
-msgstr "Aussi : %1"
-
-#: aleph_xr_page.lua
 msgid "Mention"
 msgstr "Mention"
+
+#: aleph_xr_page.lua
+msgid "Also: %1"
+msgstr "Aussi : %1"
 
 #: aleph_xr_page.lua
 msgid "All names"
@@ -8231,6 +9925,115 @@ msgstr "Toutes les options X-Ray"
 msgid "Fetch, update and settings"
 msgstr "Récupérer, mettre à jour et réglages"
 
+#: aleph_year_books.lua
+msgctxt "Thousands separator"
+msgid ","
+msgstr " "
+
+#: aleph_year_books.lua
+msgid "book read"
+msgid_plural "books read"
+msgstr[0] "livre lu"
+msgstr[1] "livres lus"
+
+#: aleph_year_books.lua
+msgid "page read"
+msgid_plural "pages read"
+msgstr[0] "page lue"
+msgstr[1] "pages lues"
+
+#: aleph_year_books.lua
+msgid "Pages counted for %1 of %2 books (the others' length is not known)."
+msgstr "Pages comptées pour %1 livres sur %2 (la longueur des autres n’est pas connue)."
+
+#: aleph_year_books.lua
+msgid "Length"
+msgstr "Longueur"
+
+#: aleph_year_books.lua
+msgid "Shortest book"
+msgstr "Livre le plus court"
+
+#: aleph_year_books.lua
+msgid "Longest book"
+msgstr "Livre le plus long"
+
+#: aleph_year_books.lua
+msgid "Average book length"
+msgstr "Longueur moyenne des livres"
+
+#: aleph_year_books.lua
+msgid "Ratings"
+msgstr "Notes"
+
+#: aleph_year_books.lua
+msgid "Average rating"
+msgstr "Note moyenne"
+
+#: aleph_year_books.lua
+msgid "from 1 rated book"
+msgid_plural "from %1 rated books"
+msgstr[0] "sur 1 livre noté"
+msgstr[1] "sur %1 livres notés"
+
+#: aleph_year_books.lua
+msgid "Highest rated"
+msgstr "Le mieux noté"
+
+#: aleph_year_books.lua
+msgid "in 1 book"
+msgid_plural "in %1 books"
+msgstr[0] "dans 1 livre"
+msgstr[1] "dans %1 livres"
+
+#: aleph_year_books.lua
+msgid "None made this year"
+msgstr "Aucun cette année"
+
+#: aleph_year_books.lua
+msgid "Most highlighted"
+msgstr "Le plus surligné"
+
+#: aleph_year_books.lua
+msgid "Time"
+msgstr "Temps"
+
+#: aleph_year_books.lua
+msgid "Time spent reading"
+msgstr "Temps de lecture"
+
+#: aleph_year_books.lua
+msgid "On this e-reader"
+msgstr "Sur cette liseuse"
+
+#: aleph_year_books.lua
+msgid "Busiest month"
+msgstr "Mois le plus actif"
+
+#: aleph_year_books.lua
+msgid "First book of the year"
+msgstr "Premier livre de l’année"
+
+#: aleph_year_books.lua
+msgid "Latest book"
+msgstr "Livre le plus récent"
+
+#: aleph_year_books.lua
+msgid "Most read author"
+msgstr "Auteur le plus lu"
+
+#: aleph_year_books.lua
+msgid "The books of %1"
+msgstr "Les livres de %1"
+
+#: aleph_year_books.lua
+msgid "%1 in books"
+msgstr "%1 en livres"
+
+#: aleph_year_books.lua
+msgid "Your year in books"
+msgstr "Votre année en livres"
+
 #: main.lua
 msgid "Aleph could not open at startup:"
 msgstr "Aleph n'a pas pu s'ouvrir au démarrage :"
@@ -8252,6 +10055,10 @@ msgid "Aleph: X-Ray"
 msgstr ""
 
 #: main.lua
+msgid "Aleph: battery details"
+msgstr "Aleph : détails de la batterie"
+
+#: main.lua
 msgid "Aleph: this book"
 msgstr "Aleph : ce livre"
 
@@ -8264,8 +10071,16 @@ msgid "Fix wrongly updated books"
 msgstr "Réparer les livres mal mis à jour"
 
 #: main.lua
-msgid "Aleph sync (Dropbox)"
-msgstr "Synchronisation Aleph (Dropbox)"
+msgid "Aleph sync (Dropbox, WebDAV)"
+msgstr "Aleph sync (Dropbox, WebDAV)"
+
+#: main.lua
+msgid "Disconnect WebDAV"
+msgstr "Déconnecter WebDAV"
+
+#: main.lua
+msgid "Disconnect Dropbox"
+msgstr "Déconnecter Dropbox"
 
 #: main.lua
 msgid "Sync is on"

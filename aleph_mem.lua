@@ -20,6 +20,7 @@ tell what uses the memory up when the device freezes or KOReader is killed.
                         since the last line
     Mem.watch()         a line every 10 minutes while a book is open
     Mem.unwatch()       stops it (the book closed)
+    Mem.pauseWatch()    / Mem.resumeWatch(): not while the device sleeps (1.4.100)
 
 Lines are written when a book opens and closes, every 10 minutes while
 reading, as the device goes to sleep and wakes up, and when the file
@@ -200,13 +201,156 @@ end
 -- 1.3.97: after a Home page is built, Lua's garbage is collected once a
 -- little later (not at once: the page is being painted), whatever the memory
 -- left. Builds that follow one another within the wait share one collection.
+-- 1.4.63: not while a background process runs. Each one is a copy of
+-- KOReader that shares its memory until one of the two writes to it; a full
+-- collection writes to the whole of Lua's memory, so with a copy alive it
+-- costs that memory again. Paperwhite, 8 Dec 21:55: a book closed, Home built
+-- with Lua at 144 MB, Aleph's cloud pull and KOReader's own cover reading
+-- (CoverBrowser) started, then this collection: the free memory fell to
+-- 126 MB, the e-reader stood still for three minutes and the pull was killed.
+-- Now it waits (every AFTER_BUILD_RETRY s) until no child process of KOReader
+-- runs, Aleph's or another plugin's, and gives up after AFTER_BUILD_LIMIT s
+-- (Lua then collects bit by bit, as always).
 Mem.AFTER_BUILD_WAIT = 2
+Mem.AFTER_BUILD_RETRY = 3
+Mem.AFTER_BUILD_LIMIT = 120
+
+-- KOReader's own child processes still running (not finished ones), from
+-- /proc; nil when it cannot tell.
+-- 1.4.89 (crash.log 12 Dec 13:25, Colorsoft: Aleph's cloud pull and
+-- KOReader's Cover browser extraction ran at once from 181 MB, the device
+-- froze for 195 s until the system killed the pull): the KOReader copies
+-- (forks: processes with KOReader's own program name) that are children of
+-- `parent` (default: this process), as a list of pids. A shell or a helper
+-- another plugin keeps running is not counted. `proc` is for tests.
+function Mem.forkPids(parent, proc)
+    proc = proc or "/proc"
+    local ok, list = pcall(function()
+        local function stat(pid)
+            local f = io.open(proc .. "/" .. pid .. "/stat")
+            if not f then return nil end
+            local line = f:read("*l") or ""
+            f:close()
+            local comm, state, ppid = line:match("^%d+ %((.*)%) (%S) (%d+)")
+            return comm, state, tonumber(ppid)
+        end
+        if not parent then
+            local f = io.open(proc .. "/self/stat")
+            local me = f and f:read("*l"); if f then f:close() end
+            parent = me and tonumber(me:match("^(%d+)"))
+        end
+        if not parent then return nil end
+        local pcomm = stat(parent)
+        local out = {}
+        for name in require("libs/libkoreader-lfs").dir(proc) do
+            if name:match("^%d+$") and tonumber(name) ~= parent then
+                local comm, state, ppid = stat(name)
+                if ppid == parent and comm == pcomm and state ~= "Z" and state ~= "X" then out[#out + 1] = tonumber(name) end
+            end
+        end
+        return out
+    end)
+    return ok and list or nil
+end
+-- In a background process: the other KOReader copies started by the same
+-- KOReader (its siblings), counted at most every 2 s. 1.4.91: only those
+-- started at most SIBLING_BEFORE_TICKS (5 s) before this one, or after it:
+-- a copy some plugin keeps running all the time (crash.log 12 Dec 14:32)
+-- is not new work competing for memory. `proc` is for tests.
+Mem.SIBLING_BEFORE_TICKS = 500
+-- A /proc/<pid>/stat line: pid, comm, state, ppid, starttime (field 22).
+function Mem.statFields(line)
+    local pid, comm, rest = tostring(line or ""):match("^(%d+) %((.*)%) (.*)$")
+    if not pid then return nil end
+    local f = {}
+    for x in rest:gmatch("%S+") do f[#f + 1] = x end
+    return tonumber(pid), comm, f[1], tonumber(f[2]), tonumber(f[20])
+end
+local sib_at, sib_n = 0, 0
+function Mem.siblingForks(proc)
+    local now = os.time()
+    if now - sib_at < 2 then return sib_n end
+    sib_at = now
+    proc = proc or "/proc"
+    local ok, n = pcall(function()
+        local f = io.open(proc .. "/self/stat")
+        local line = f and f:read("*l"); if f then f:close() end
+        if not line then return 0 end
+        local me, _comm, _state, ppid, mystart = Mem.statFields(line)
+        if not (me and ppid) then return 0 end
+        local pids = Mem.forkPids(ppid, proc) or {}
+        local c = 0
+        for _i, pid in ipairs(pids) do
+            if pid ~= me then
+                local g = io.open(proc .. "/" .. pid .. "/stat")
+                local l2 = g and g:read("*l"); if g then g:close() end
+                local _p, _c, _s, _pp, start = Mem.statFields(l2)
+                if not (mystart and start) or start >= mystart - Mem.SIBLING_BEFORE_TICKS then c = c + 1 end
+            end
+        end
+        return c
+    end)
+    sib_n = ok and n or 0
+    return sib_n
+end
+
+function Mem.childCount()
+    local ok, n = pcall(function()
+        local f = io.open("/proc/self/stat")
+        if not f then return nil end
+        local me = f:read("*l"); f:close()
+        local mypid = me and tonumber(me:match("^(%d+)"))
+        if not mypid then return nil end
+        local lfs = require("libs/libkoreader-lfs")
+        local count = 0
+        for name in lfs.dir("/proc") do
+            if name:match("^%d+$") and tonumber(name) ~= mypid then
+                local sf = io.open("/proc/" .. name .. "/stat")
+                if sf then
+                    local line = sf:read("*l") or ""
+                    sf:close()
+                    -- pid (comm) state ppid ...: comm can hold spaces and parentheses
+                    local state, ppid = line:match("%) (%S) (%d+)")
+                    if tonumber(ppid) == mypid and state ~= "Z" and state ~= "X" then count = count + 1 end
+                end
+            end
+        end
+        return count
+    end)
+    if ok then return n end
+    return nil
+end
+
+local function busyWithChildren()
+    local n = Mem.childCount()
+    if n == nil then
+        local okJ, Job = pcall(require, "aleph_job")
+        n = okJ and Job.liveCount and Job.liveCount() or 0
+    end
+    return n > 0, n
+end
+
 local build_gc
 function Mem.afterBuild()
     local ok, UIManager = pcall(require, "ui/uimanager")
     if not ok then return false end
     if build_gc then UIManager:unschedule(build_gc) end
+    local waited = 0
     build_gc = function()
+        local busy, n = busyWithChildren()
+        if busy then
+            if waited < Mem.AFTER_BUILD_LIMIT then
+                if waited == 0 then
+                    pcall(function() require("logger").info("Aleph: memory after Home build: waits for", n, "background process(es)") end)
+                end
+                waited = waited + Mem.AFTER_BUILD_RETRY
+                UIManager:scheduleIn(Mem.AFTER_BUILD_RETRY, build_gc)
+                return
+            end
+            build_gc = nil
+            pcall(function() require("logger").info("Aleph: memory after Home build: not collected, background processes still running") end)
+            return
+        end
         build_gc = nil
         local lua0 = collectgarbage("count")
         collectgarbage("collect")
@@ -253,6 +397,55 @@ function Mem.diagnose(where)
     return text
 end
 
+-- 1.4.73: Lua's memory tidied before it is copied. The user's Colorsoft
+-- (crash.log 9 Dec 15:52): Lua had grown from 107 to 174 MB of garbage in
+-- 40 minutes of reading; on closing the book, with 157 MB left on the device,
+-- three background processes started from that heap (Aleph's cloud push and
+-- pull, KOReader's cover browser); each one a copy of it, the device ran out
+-- of memory and stood still for 37 seconds (no line in crash.log, taps
+-- answered after). A full collection when Lua holds more than `above_mb` and
+-- no background process is running (one running would have to copy all of
+-- it). Returns the MB freed, or nil when not done.
+Mem.TIDY_READING_MB = 100    -- while reading, every Mem.EVERY seconds
+Mem.TIDY_FORK_MB = 90        -- before any background process starts
+function Mem.tidy(where, above_mb)
+    local lua0 = collectgarbage("count")
+    if lua0 < (above_mb or 0) * 1024 then return nil end
+    local busy = busyWithChildren()
+    if busy then return nil end
+    collectgarbage("collect")
+    local lua1 = collectgarbage("count")
+    local freed = math.floor((lua0 - lua1) / 1024 + 0.5)
+    if freed >= 10 then
+        pcall(function()
+            require("logger").info(string.format("Aleph: memory tidied %s: Lua %d -> %d MB", tostring(where), mb(lua0), mb(lua1)))
+        end)
+    end
+    return freed
+end
+
+-- Every background process KOReader starts (Aleph's, the cover browser's,
+-- other plugins') goes through ffi/util's runInSubProcess: Lua is tidied
+-- first when it is big. Installed once.
+local guarded
+function Mem.guardForks()
+    if guarded then return true end
+    local ok, u = pcall(require, "ffi/util")
+    if not ok or type(u) ~= "table" or type(u.runInSubProcess) ~= "function" then return false end
+    local orig = u.runInSubProcess
+    u.runInSubProcess = function(...)
+        pcall(Mem.tidy, "before a background process", Mem.TIDY_FORK_MB)
+        return orig(...)
+    end
+    guarded = orig
+    return true
+end
+function Mem._unguardForks()
+    if not guarded then return end
+    require("ffi/util").runInSubProcess = guarded
+    guarded = nil
+end
+
 Mem.EVERY = 600               -- seconds between two lines while reading
 
 local tick
@@ -260,6 +453,7 @@ function Mem.watch()
     local UIManager = require("ui/uimanager")
     if tick then UIManager:unschedule(tick) end
     tick = function()
+        pcall(Mem.tidy, "while reading", Mem.TIDY_READING_MB)
         Mem.report("while reading")
         UIManager:scheduleIn(Mem.EVERY, tick)
     end
@@ -270,6 +464,22 @@ function Mem.unwatch()
     if not tick then return end
     require("ui/uimanager"):unschedule(tick)
     tick = nil
+end
+
+-- 1.4.100: the 10-minute tidy (a full collection) and its line are not run
+-- while the device sleeps: paused at sleep, started again (a full interval
+-- later) on waking, only if a book was being watched.
+function Mem.pauseWatch()
+    if not tick then return false end
+    require("ui/uimanager"):unschedule(tick)
+    return true
+end
+function Mem.resumeWatch()
+    if not tick then return false end
+    local UIManager = require("ui/uimanager")
+    UIManager:unschedule(tick)
+    UIManager:scheduleIn(Mem.EVERY, tick)
+    return true
 end
 
 return Mem

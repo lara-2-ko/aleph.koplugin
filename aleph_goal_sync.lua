@@ -91,7 +91,7 @@ function Goals.merge(loc, lts, remote, now)
         -- wrong). Both times are made right first; then the winner is chosen
         -- ONCE, and what is sent, what is taken and the stamp to put right all
         -- come from that choice (a correction beside a different winner sent one
-        -- goal and took another: Codex, 1.3.969 review).
+        -- goal and took another: 1.3.969).
         local held = tonumber(lts[key])
         local corrected = false
         if l ~= nil and held and held > now + 86400 then held, corrected = now, true end
@@ -177,7 +177,8 @@ function Goals.run(opts)
     local pid = Job.start(function()
         local out = { ok = false }
         local ok, err = pcall(function()
-            local api = require("aleph_dropbox")
+            -- 1.4.84: Aleph's WebDAV client for a WebDAV server.
+            local api = A.api and A.api(server) or require("aleph_dropbox")
             local JSON = require("json")
             local folder = A.base(server) .. "/" .. A.folder
             local remote_path = folder .. "/" .. Goals.FILE
@@ -190,11 +191,13 @@ function Goals.run(opts)
             end
             if not token then token = newToken() end
             if not token then return end
-            local code, text, rev = api.downloadFile(remote_path, token, work)
+            -- 1.4.87: the goals file is read up to 1 MB.
+            local GOALS_MAX = 1024 * 1024
+            local code, text, rev = api.downloadFile(remote_path, token, work, GOALS_MAX)
             if code == 401 and kept and token == kept then
                 token = newToken()
                 if not token then return end
-                code, text, rev = api.downloadFile(remote_path, token, work)
+                code, text, rev = api.downloadFile(remote_path, token, work, GOALS_MAX)
             end
             local remote
             if code == 200 then
