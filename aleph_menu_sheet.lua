@@ -31,6 +31,9 @@ local NAV = {
     { link = "collections", icon = "folder-open", label = function() return _("Collections") end, count = "collections" },
     { link = "genres", icon = "tag", label = function() return _("Genres") end, count = "genres" },
     { link = "history", icon = "clock", label = function() return _("History") end, count = "history" },
+    -- 1.5.13: comics kept apart from the Library list, when there are any.
+    { link = "comics", icon = "image", label = function() return _("Comics") end, count = "comics",
+        when = function(d) return (d.counts.comics or 0) > 0 end },
     -- 1.4.101: only when books are hidden (the book page's menu).
     { link = "hidden", icon = "eye-off", label = function() return _("Hidden books") end, count = "hidden",
         when = function(d) return (d.counts.hidden or 0) > 0 end },
@@ -56,8 +59,12 @@ local function currentPlace(browser)
         if p.author then return "authors" end
         if p.genre then return "genres" end
         if p.hidden then return "hidden" end
+        if p.comics == "only" then return "comics" end
         if p.ids and p.sort == "last_read" then return "history" end
         if p.search or p.ids then return nil end
+        -- 1.5.14: the Library on its Comics side.
+        if browser.settings and browser.settings.library_kind == "comics" and browser.showsComicsSwitch
+            and browser:showsComicsSwitch(p) then return "comics" end
         return "library"
     end
     return nil
@@ -71,13 +78,16 @@ function MenuSheet.data(browser)
     local lib = browser.local_library
     local opened = 0
     for _i, b in ipairs(lib:visible(lib.books)) do if (b.last_open or 0) > 0 then opened = opened + 1 end end
+    -- 1.5.13: comics kept apart are counted in Comics, not in Library.
+    local comics = (lib.comicsApart and lib:comicsApart() and lib.comicCount) and lib:comicCount() or 0
     local on_home = browser.mode == "home"
     return {
         name = _("Dashboard"),
         clock = datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")),
         books = #lib.books - (lib.hiddenCount and lib:hiddenCount() or 0),
         counts = {
-            library = #lib.books - (lib.hiddenCount and lib:hiddenCount() or 0),
+            library = #lib.books - (lib.hiddenCount and lib:hiddenCount() or 0) - comics,
+            comics = comics,
             authors = count(lib:groups("authors")),
             series = count(lib:groups("series")),
             collections = count(lib:collections()),

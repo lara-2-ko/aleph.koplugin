@@ -97,12 +97,12 @@ BookOrbitProgressSync.install(BookOrbit)
 
 -- Aleph: auto_sync is "Sync with BookOrbit" (on/off in Settings > Library).
 BookOrbit.default_settings = {
-    settings_version = 1,
+    settings_version = 2,
     server_url = nil,
     username = nil,
     userkey = nil,
     auto_sync = false,
-    skip_sync_when_offline = false,
+    skip_sync_when_offline = true, -- Aleph 1.5.3: "Only sync when Wi-Fi is on"
     annotation_sync = true,
     pages_before_update = 3,
     sync_forward = SYNC_STRATEGY.PROMPT,
@@ -116,6 +116,14 @@ function BookOrbit.readSettings()
     if type(s) ~= "table" then
         s = {}
         for k, v in pairs(BookOrbit.default_settings) do s[k] = v end
+        G_reader_settings:saveSetting(SETTINGS_KEY, s)
+    end
+    -- Aleph 1.5.3: "Only sync when Wi-Fi is on" now has a switch and is on
+    -- by default. Before, it was saved as off with no way to change it, so it
+    -- is turned on once for e-readers already signed in.
+    if (tonumber(s.settings_version) or 1) < 2 then
+        s.skip_sync_when_offline = true
+        s.settings_version = 2
         G_reader_settings:saveSetting(SETTINGS_KEY, s)
     end
     for k, v in pairs(BookOrbit.default_settings) do

@@ -3,7 +3,7 @@
 # KOReader's own translation is used first where it has one; this file fills in the rest.
 msgid ""
 msgstr ""
-"Project-Id-Version: Aleph 1.4.103\n"
+"Project-Id-Version: Aleph 1.5.15\n"
 "Language: it\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -58,6 +58,10 @@ msgstr "Serie"
 #: aleph_actions.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_browser.lua aleph_menu_sheet.lua
 msgid "Authors"
 msgstr "Autori"
+
+#: aleph_actions.lua aleph_browser.lua aleph_menu_sheet.lua aleph_settings_page.lua
+msgid "Comics"
+msgstr "Fumetti"
 
 #: aleph_actions.lua aleph_board_edit.lua aleph_board_widgets.lua aleph_menu_sheet.lua aleph_settings_page.lua
 msgid "Collections"
@@ -199,7 +203,7 @@ msgstr "Rimuovi"
 msgid "Earlier"
 msgstr "Prima"
 
-#: aleph_actions_page.lua aleph_board_host.lua aleph_gr.lua
+#: aleph_actions_page.lua aleph_board_host.lua aleph_gr.lua aleph_update_check.lua
 msgid "Later"
 msgstr "Più tardi"
 
@@ -920,7 +924,7 @@ msgstr "I libri di questa cartella vengono liberati"
 msgid "Does %1 fill a square?"
 msgstr "%1 riempie una casella?"
 
-#: aleph_bingo_page.lua aleph_booksheet_gr.lua aleph_xr_story.lua
+#: aleph_bingo_page.lua aleph_booksheet_gr.lua aleph_update_check.lua aleph_xr_story.lua
 msgid "Not now"
 msgstr "Non ora"
 
@@ -1299,6 +1303,18 @@ msgstr "Posizione, stato e stelle dei libri che BookOrbit conosce"
 #: aleph_bo_settings.lua aleph_night.lua aleph_settings_page.lua
 msgid "Off"
 msgstr "Disattivato"
+
+#: aleph_bo_settings.lua
+msgid "Only sync when Wi-Fi is on"
+msgstr "Sincronizza solo con il Wi-Fi attivo"
+
+#: aleph_bo_settings.lua
+msgid "With Wi-Fi off, nothing asks for it. Sync now still does."
+msgstr "Con il Wi-Fi spento, niente lo chiede. Sincronizza ora lo chiede ancora."
+
+#: aleph_bo_settings.lua
+msgid "Off: waking up or opening a book asks for Wi-Fi"
+msgstr "Disattivato: al risveglio o all’apertura di un libro, viene chiesto il Wi-Fi"
 
 #: aleph_bo_settings.lua aleph_board_widgets_stats.lua aleph_reader_sheet.lua main.lua
 msgid "Sync now"
@@ -3062,7 +3078,7 @@ msgstr "dei tuoi libri"
 msgid "Title, author"
 msgstr "Titolo, autore"
 
-#: aleph_board_widgets.lua aleph_year_books.lua
+#: aleph_board_widgets.lua aleph_browser.lua aleph_year_books.lua
 msgid "Books"
 msgstr "Libri"
 
@@ -4408,6 +4424,10 @@ msgstr "Tocca i libri per aggiungere o togliere"
 msgid "Reading order"
 msgstr "Ordine di lettura"
 
+#: aleph_browser.lua aleph_library_view.lua
+msgid "Sort by"
+msgstr "Ordina per"
+
 #: aleph_browser.lua
 msgid "Books %1 – %2"
 msgstr "Libri %1 – %2"
@@ -5008,16 +5028,16 @@ msgid "No local highlights."
 msgstr "Nessuna evidenziazione locale."
 
 #: aleph_browser.lua
+msgid "This book is no longer on this device. Refresh the library."
+msgstr "Questo libro non è più su questo dispositivo. Aggiorna la libreria."
+
+#: aleph_browser.lua
 msgid "%1 is being read on %2. It is not on this e-reader."
 msgstr "%1 è in lettura su %2. Non è su questo e-reader."
 
 #: aleph_browser.lua aleph_cloud_sync.lua
 msgid "Another device"
 msgstr "Altro dispositivo"
-
-#: aleph_browser.lua
-msgid "This book is no longer on this device. Refresh the library."
-msgstr "Questo libro non è più su questo dispositivo. Aggiorna la libreria."
 
 #: aleph_browser.lua
 msgid "Search title, author or series"
@@ -5128,6 +5148,10 @@ msgid "Hidden books"
 msgstr "Libri nascosti"
 
 #: aleph_browser.lua
+msgid "No comics on this device."
+msgstr "Nessun fumetto su questo dispositivo."
+
+#: aleph_browser.lua
 msgid "No books opened yet."
 msgstr "Nessun libro aperto finora."
 
@@ -5154,10 +5178,6 @@ msgstr "Calore"
 #: aleph_browser.lua
 msgid "The Booksheet is not installed, or is turned off in KOReader's plugin manager."
 msgstr "The Booksheet non è installato oppure è disattivato nel gestore dei plugin di KOReader."
-
-#: aleph_browser.lua
-msgid "This review could not be opened."
-msgstr "Impossibile aprire questa recensione."
 
 #: aleph_browser.lua
 msgid "KOSyncthing+ was not found. Rescanning the library."
@@ -6696,6 +6716,14 @@ msgstr "Colore"
 msgid "Style & color"
 msgstr "Stile e colore"
 
+#: aleph_highlight_sheet.lua
+msgid "Open in book"
+msgstr "Apri nel libro"
+
+#: aleph_highlight_sheet.lua
+msgid "Next quote"
+msgstr "Citazione successiva"
+
 #: aleph_highlight_sheet.lua aleph_reader_sheet.lua
 msgid "Book details"
 msgstr "Dettagli del libro"
@@ -6827,10 +6855,6 @@ msgstr "Prima"
 #: aleph_library_view.lua
 msgid "Last"
 msgstr "Ultima"
-
-#: aleph_library_view.lua
-msgid "Sort by"
-msgstr "Ordina per"
 
 #: aleph_library_view.lua aleph_xr_story.lua
 msgid "Show"
@@ -6993,8 +7017,8 @@ msgid "Clear the Backlog"
 msgstr "Svuota la pila"
 
 #: aleph_more_stats.lua
-msgid "Finish a book you have been reading for a while"
-msgstr "Finisci un libro che stai leggendo da un po'"
+msgid "Finish a book you had set aside for 6 months or more"
+msgstr "Finisci un libro lasciato da parte per 6 mesi o più"
 
 #: aleph_more_stats.lua
 msgid "Streak Builder"
@@ -7444,6 +7468,10 @@ msgstr "%1 non è stato possibile ripararli."
 msgid "Stopped: no Wi-Fi."
 msgstr "Interrotto: niente Wi-Fi."
 
+#: aleph_rerender.lua
+msgid "Wait a moment: the book is still updating"
+msgstr "Un momento: il libro si sta ancora aggiornando"
+
 #: aleph_search.lua
 msgid "%1, page %2"
 msgstr "%1, pagina %2"
@@ -7567,6 +7595,10 @@ msgstr "copertine allungate"
 #: aleph_settings_page.lua
 msgid "extra filters"
 msgstr "filtri aggiuntivi"
+
+#: aleph_settings_page.lua
+msgid "comics among books"
+msgstr "fumetti con i libri"
 
 #: aleph_settings_page.lua
 msgid "top"
@@ -7937,14 +7969,6 @@ msgid "One Move button when editing Home: arrows move a widget to any cell, and 
 msgstr "Un solo pulsante Sposta quando modifichi la Home: le frecce portano un widget in qualsiasi cella, e Pagina in qualsiasi pagina, invece di Prima e Più tardi"
 
 #: aleph_settings_page.lua
-msgid "Book Marks in The Booksheet"
-msgstr "Book Marks in The Booksheet"
-
-#: aleph_settings_page.lua
-msgid "Reviews from bookmarks.reviews among The Booksheet widget's headlines"
-msgstr "Recensioni di bookmarks.reviews tra i titoli del widget The Booksheet"
-
-#: aleph_settings_page.lua
 msgid "Clock updates"
 msgstr "Aggiornamento orologio"
 
@@ -8183,6 +8207,18 @@ msgstr "Titolo e dettagli sotto ogni copertina"
 #: aleph_settings_page.lua
 msgid "Off: covers only, with more room for them"
 msgstr "Disattivato: solo copertine, con più spazio"
+
+#: aleph_settings_page.lua
+msgid "Keep comics apart"
+msgstr "Tieni i fumetti a parte"
+
+#: aleph_settings_page.lua
+msgid "CBZ, CBR and books in a Comics or Manga folder: on the Library's Comics side, apart from the books"
+msgstr "CBZ, CBR e libri in una cartella Comics o Manga: nella parte Fumetti della Libreria, separati dai libri"
+
+#: aleph_settings_page.lua
+msgid "Off: comics are listed with the books"
+msgstr "Disattivato: i fumetti sono elencati con i libri"
 
 #: aleph_settings_page.lua
 msgid "Extra filters"
@@ -8469,8 +8505,8 @@ msgid "Check for updates"
 msgstr "Controlla aggiornamenti"
 
 #: aleph_settings_page.lua
-msgid "Looks on GitHub for a newer release. Nothing is installed"
-msgstr "Cerca su GitHub una versione più recente. Non viene installato nulla"
+msgid "Looks on GitHub for a newer release and offers to install it"
+msgstr "Cerca su GitHub una versione più recente e propone di installarla"
 
 #: aleph_settings_page.lua
 msgid "Legal notices"
@@ -9133,6 +9169,10 @@ msgid "Aleph %1 is available. You have %2."
 msgstr "Aleph %1 è disponibile. Hai la %2."
 
 #: aleph_update_check.lua
+msgid "Install it now? Your settings, library and sync stay as they are. KOReader restarts at the end."
+msgstr "Installarla ora? Impostazioni, libreria e sincronizzazione restano come sono. KOReader si riavvia alla fine."
+
+#: aleph_update_check.lua
 msgid "Nothing was installed. Get it from %1"
 msgstr "Non è stato installato nulla. Scaricalo da %1"
 
@@ -9145,8 +9185,48 @@ msgid "Aleph %1 is the latest release."
 msgstr "Aleph %1 è la versione più recente."
 
 #: aleph_update_check.lua
+msgid "The download did not finish. Nothing was changed. Try again on a steadier Wi-Fi."
+msgstr "Il download non è terminato. Non è stato cambiato nulla. Riprova con un Wi-Fi più stabile."
+
+#: aleph_update_check.lua
+msgid "The downloaded file is not a complete Aleph release. Nothing was changed."
+msgstr "Il file scaricato non è una versione completa di Aleph. Non è stato cambiato nulla."
+
+#: aleph_update_check.lua
+msgid "The downloaded file is not newer than this Aleph. Nothing was changed."
+msgstr "Il file scaricato non è più recente di questo Aleph. Non è stato cambiato nulla."
+
+#: aleph_update_check.lua
+msgid "Aleph's folder could not be written. Nothing was changed. Install the update by hand from %1"
+msgstr "Impossibile scrivere nella cartella di Aleph. Non è stato cambiato nulla. Installa l’aggiornamento a mano da %1"
+
+#: aleph_update_check.lua
+msgid "Aleph %1 is installed. KOReader needs to restart to start it."
+msgstr "Aleph %1 è installato. KOReader deve riavviarsi per usarlo."
+
+#: aleph_update_check.lua
+msgid "Restart now"
+msgstr "Riavvia ora"
+
+#: aleph_update_check.lua
+msgid "Please close KOReader and open it again."
+msgstr "Chiudi KOReader e riaprilo."
+
+#: aleph_update_check.lua
+msgid "The download could not start. Try again in a moment."
+msgstr "Il download non è potuto partire. Riprova tra un momento."
+
+#: aleph_update_check.lua
+msgid "Downloading Aleph…"
+msgstr "Download di Aleph…"
+
+#: aleph_update_check.lua
 msgid "Checking for updates…"
 msgstr "Controllo aggiornamenti…"
+
+#: aleph_update_check.lua
+msgid "Install"
+msgstr "Installa"
 
 #: aleph_wallpaper.lua
 msgid "Wallpaper"

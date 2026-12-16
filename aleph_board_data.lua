@@ -90,7 +90,8 @@ end
 function BoardData.relativeDay(iso, now)
     if type(iso) ~= "string" then return nil end
     -- 1.4.65: a date in another shape no longer stops the page (it threw).
-    local ok, t = pcall(function() return datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(iso) end)
+    -- 1.5.2: Aleph's own reading, which heeds the "Z" (issue 19).
+    local ok, t = pcall(BoardUtil.isoToSeconds, iso)
     if not ok then return nil end
     if not t then return BoardUtil.formatRelativeTime(iso, now) end
     now = now or os.time()
@@ -120,7 +121,7 @@ end
 -- "Aug 2025": when a book was last read, for books set aside a while.
 function BoardData.monthYear(iso)
     if type(iso) ~= "string" then return nil end
-    local t = datetime.stringISO8601ToSeconds and datetime.stringISO8601ToSeconds(iso)
+    local t = BoardUtil.isoToSeconds(iso)
     if not t then return nil end
     return Dates.monthYear(t)
 end
@@ -909,7 +910,8 @@ local function lazyFields(d, host, body, now, lead, lead_md5)
             local kept = Prefs.get().challenge
             local month = os.date("%Y-%m", now)
             local chosen = type(kept) == "table" and kept.month == month and kept.id or nil
-            local c = More.challenge(body.finishedBooks, body.readingBooks, month_days, pages and pages[1] or 0, now, chosen)
+            local c = More.challenge(body.finishedBooks, body.readingBooks, month_days, pages and pages[1] or 0, now, chosen,
+                function(b, t) return StatsReader.getLastReadBefore(b.md5, t) end)
             if not chosen then pcall(Prefs.set, "challenge", { month = month, id = c.id }) end
             return c
         end,

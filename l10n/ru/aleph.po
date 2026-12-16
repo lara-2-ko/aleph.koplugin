@@ -3,7 +3,7 @@
 # KOReader's own translation is used first where it has one; this file fills in the rest.
 msgid ""
 msgstr ""
-"Project-Id-Version: Aleph 1.4.103\n"
+"Project-Id-Version: Aleph 1.5.18\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -5553,8 +5553,8 @@ msgid "Clear the Backlog"
 msgstr "Разобрать завалы"
 
 #: aleph_more_stats.lua
-msgid "Finish a book you have been reading for a while"
-msgstr "Дочитайте книгу, которую читаете уже давно"
+msgid "Finish a book you had set aside for 6 months or more"
+msgstr "Дочитайте книгу, отложенную на 6 месяцев или дольше"
 
 #: aleph_more_stats.lua
 msgid "Streak Builder"
@@ -9953,3 +9953,75 @@ msgstr "Скрытые книги"
 
 msgid "No hidden books."
 msgstr "Скрытых книг нет."
+
+msgid "Looks on GitHub for a newer release and offers to install it"
+msgstr "Ищет на GitHub более новый выпуск и предлагает его установить"
+
+msgid "Install it now? Your settings, library and sync stay as they are. KOReader restarts at the end."
+msgstr "Установить сейчас? Настройки, библиотека и синхронизация останутся как есть. В конце KOReader перезапустится."
+
+msgid "The download did not finish. Nothing was changed. Try again on a steadier Wi-Fi."
+msgstr "Загрузка не завершилась. Ничего не изменено. Попробуйте снова с более стабильным Wi-Fi."
+
+msgid "The downloaded file is not a complete Aleph release. Nothing was changed."
+msgstr "Загруженный файл — не полный выпуск Aleph. Ничего не изменено."
+
+msgid "The downloaded file is not newer than this Aleph. Nothing was changed."
+msgstr "Загруженный файл не новее этого Aleph. Ничего не изменено."
+
+msgid "Aleph's folder could not be written. Nothing was changed. Install the update by hand from %1"
+msgstr "Не удалось записать в папку Aleph. Ничего не изменено. Установите обновление вручную с %1"
+
+msgid "Aleph %1 is installed. KOReader needs to restart to start it."
+msgstr "Aleph %1 установлен. Чтобы его запустить, нужно перезапустить KOReader."
+
+msgid "Restart now"
+msgstr "Перезапустить"
+
+msgid "Please close KOReader and open it again."
+msgstr "Закройте KOReader и откройте его снова."
+
+msgid "The download could not start. Try again in a moment."
+msgstr "Не удалось начать загрузку. Попробуйте чуть позже."
+
+msgid "Downloading Aleph…"
+msgstr "Загрузка Aleph…"
+
+msgid "Install"
+msgstr "Установить"
+
+msgid "Only sync when Wi-Fi is on"
+msgstr "Синхронизировать только при включённом Wi-Fi"
+
+msgid "With Wi-Fi off, nothing asks for it. Sync now still does."
+msgstr "Когда Wi-Fi выключен, ничего его не запрашивает. «Синхронизировать» по-прежнему запрашивает."
+
+msgid "Off: waking up or opening a book asks for Wi-Fi"
+msgstr "Выкл.: при пробуждении или открытии книги запрашивается Wi-Fi"
+
+msgid "Wait a moment: the book is still updating"
+msgstr "Подождите: книга ещё обновляется"
+
+msgid "Open in book"
+msgstr "Открыть в книге"
+
+msgid "Next quote"
+msgstr "Следующая цитата"
+
+msgid "Comics"
+msgstr "Комиксы"
+
+msgid "No comics on this device."
+msgstr "На этом устройстве нет комиксов."
+
+msgid "Keep comics apart"
+msgstr "Держать комиксы отдельно"
+
+msgid "CBZ, CBR and books in a Comics or Manga folder: on the Library's Comics side, apart from the books"
+msgstr "CBZ, CBR и книги в папке Comics или Manga: в разделе «Комиксы» библиотеки, отдельно от книг"
+
+msgid "Off: comics are listed with the books"
+msgstr "Выкл.: комиксы показаны вместе с книгами"
+
+msgid "comics among books"
+msgstr "комиксы среди книг"

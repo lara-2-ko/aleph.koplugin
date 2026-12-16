@@ -1557,12 +1557,12 @@ rawset(BoardWidgets.SIG, "battery", function()
     local ok, sig = pcall(function() return require("aleph_battery").sig() end)
     return ok and sig or ""
 end)
--- 1.4.60: The Booksheet tile is drawn again when Book Marks' reviews change.
+-- 1.4.60: The Booksheet tile is drawn again when its edition changes.
 rawset(BoardWidgets.SIG, "booksheet", function()
     local ok, sig = pcall(function()
         local f = require("aleph_booksheet").file()
         local m = f and require("libs/libkoreader-lfs").attributes(f, "modification")
-        return tostring(m) .. ":" .. require("aleph_book_marks").sig()
+        return tostring(m)
     end)
     return ok and sig or ""
 end)

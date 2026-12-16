@@ -7,7 +7,7 @@ it works, turns sync on. As BookOrbit's plugin does, only the password's MD5 is
 kept.
 
   BoS.items(w, iw)     the section's rows and its note, for the settings page
-  BoS.ACTIONS          what its rows do (kinds bo-account, bo-toggle, bo-sync,
+  BoS.ACTIONS          what its rows do (kinds bo-account, bo-toggle, bo-wifi-only, bo-sync,
                        bo-signout), merged into the settings page's actions
 ]]
 
@@ -86,6 +86,13 @@ function BoS.items(w, iw)
             sub = s.auto_sync and _("Place, status and stars of the books BookOrbit knows") or _("Off"),
             toggle = s.auto_sync == true, action = { kind = "bo-toggle" } })
         if s.auto_sync then
+            -- 1.5.3: with Wi-Fi off, waking the e-reader or opening a book does
+            -- not ask for Wi-Fi (no Wi-Fi page or prompt); Sync now still does.
+            local wifi_only = settings().skip_sync_when_offline == true
+            rows[#rows + 1] = MenuUI.row(iw, { icon = "wifi", label = _("Only sync when Wi-Fi is on"), h = 64,
+                sub = wifi_only and _("With Wi-Fi off, nothing asks for it. Sync now still does.")
+                    or _("Off: waking up or opening a book asks for Wi-Fi"),
+                sublines = 2, toggle = wifi_only, action = { kind = "bo-wifi-only" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "cloud", label = _("Sync now"), h = 64,
                 sub = statusLine(s), sublines = 2, chevron = true, action = { kind = "bo-sync" } })
         end
@@ -239,6 +246,15 @@ BoS.ACTIONS["bo-toggle"] = function(page, action, browser)
     end
     if page and page.refresh then page:refresh() end
     try(function() if browser then browser:updateItems() end end)
+end
+
+BoS.ACTIONS["bo-wifi-only"] = function(page, action, browser)
+    local s = settings()
+    s.skip_sync_when_offline = s.skip_sync_when_offline ~= true
+    save(s)
+    local inst = Controller().current()
+    if inst then inst.settings.skip_sync_when_offline = s.skip_sync_when_offline end
+    if page and page.refresh then page:refresh() end
 end
 
 BoS.ACTIONS["bo-verify"] = function(page, action, browser)

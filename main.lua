@@ -491,6 +491,11 @@ end
 -- (ReaderMenu sets up KOReader's own touch zones then too).
 function Board:onReaderReady()
     if not self.ui.document then return end
+    -- 1.5.8: after a re-render the book is reopened: what was held back
+    -- (aleph_rerender.lua) starts after a few quiet seconds.
+    try(function() require("aleph_rerender").readerReady() end)
+    -- 1.5.13: Open in book from Highlight of the day: go to the highlight.
+    try(function() require("aleph_goto").readerReady(self.ui) end)
     local ok, err = pcall(function() require("aleph_page_browser").registerZone(self.ui) end)
     if not ok then logger.warn("Aleph: page browser swipe not added:", err) end
     -- KOReader sets up its status bar by now: hide it if the bottom line asks.

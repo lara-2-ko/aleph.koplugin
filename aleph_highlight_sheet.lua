@@ -4,6 +4,8 @@ The Highlight of the day drawer, after BookOrbit's (bookorbit_highlight_sheet.lu
 The Home tile stays short; this sheet shows the whole passage, its chapter and
 note, and keeps the book page one tap away. Long passages turn page by page
 inside the drawer (pager, swipes, page keys).
+1.5.13: Open in book (at the highlight) and Next quote (another highlight now,
+kept on Home for the rest of the day).
 ]]
 
 local TextBoxWidget = require("ui/widget/textboxwidget")
@@ -68,9 +70,7 @@ local function buildBody(page, w, max_body_h)
     local head = SheetUI.titleRow(w, _("Highlight of the day"), highlight.bookTitle)
     local meta = metaLine(view, w)
     local note = noteBox(view.note, w)
-    local details = highlight.bookId and SheetUI.pillRow(w, {
-        { label = _("Book details"), icon = "book-open-text", kind = "outline", action = { kind = "details" } },
-    }) or nil
+    local details = HighlightSheet.buttons(page, w)
     local gap = px(14)
     local line_height = lh(BODY_SIZE)
     local bar = math.max(2, px(3))
@@ -116,9 +116,43 @@ local function buildBody(page, w, max_body_h)
     return items
 end
 
--- on_details(book_id): opens the book's page; the sheet is closed first.
-function HighlightSheet.open(highlight, on_details)
+-- The buttons under the passage: Open in book above, Next quote and Book
+-- details below (each only when it can be used).
+function HighlightSheet.buttonList(highlight, h)
+    local top, bottom = {}, {}
+    if highlight.bookId and h.on_open and require("aleph_goto").target(highlight) then
+        top[#top + 1] = { label = _("Open in book"), icon = "book-open", action = { kind = "open" } }
+    end
+    if h.on_next and h.can_next then
+        bottom[#bottom + 1] = { label = _("Next quote"), icon = "shuffle", kind = "outline", action = { kind = "next" } }
+    end
+    if highlight.bookId and h.on_details then
+        bottom[#bottom + 1] = { label = _("Book details"), icon = "book-open-text", kind = "outline", action = { kind = "details" } }
+    end
+    return top, bottom
+end
+
+function HighlightSheet.buttons(page, w)
+    local top, bottom = HighlightSheet.buttonList(page.highlight, page.handlers or {})
+    local rows = {}
+    if #top > 0 then rows[#rows + 1] = SheetUI.pillRow(w, top) end
+    if #bottom > 0 then
+        if #rows > 0 then rows[#rows + 1] = space(1, px(10)) end
+        rows[#rows + 1] = SheetUI.pillRow(w, bottom)
+    end
+    if #rows == 0 then return nil end
+    return vstack({ w = w }, rows)
+end
+
+-- handlers: { on_details(book_id), on_open(highlight), on_next() -> the
+-- next highlight, can_next, on_close(changed) }; a function: on_details.
+-- The sheet is closed before on_details and on_open.
+function HighlightSheet.open(highlight, handlers)
     if type(highlight) ~= "table" then return nil end
+    if type(handlers) == "function" then handlers = { on_details = handlers } end
+    handlers = handlers or {}
+    local on_details = handlers.on_details
+    local changed = false
     return SheetUI.open{
         name = "aleph_highlight_of_the_day",
         build = function(page, sw, sh)
@@ -133,6 +167,16 @@ function HighlightSheet.open(highlight, on_details)
                 local book_id = page.highlight.bookId
                 page:close()
                 if on_details then UIManager:tickAfterNext(function() on_details(book_id) end) end
+            elseif action.kind == "open" and handlers.on_open then
+                local hl = page.highlight
+                page:close()
+                UIManager:tickAfterNext(function() handlers.on_open(hl) end)
+            elseif action.kind == "next" and handlers.on_next then
+                local hl = handlers.on_next()
+                if type(hl) == "table" then
+                    page.highlight, page.index, changed = hl, 1, true
+                    page:refresh("ui")
+                end
             end
             return true
         end,
@@ -142,7 +186,11 @@ function HighlightSheet.open(highlight, on_details)
             return false
         end,
         on_page_key = function(page, delta) TextPages.turn(page, delta) end,
+        on_close = function()
+            if handlers.on_close then handlers.on_close(changed) end
+        end,
         highlight = highlight,
+        handlers = handlers,
         index = 1,
     }
 end

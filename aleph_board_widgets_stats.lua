@@ -1491,23 +1491,19 @@ end
 -- made. A tap opens The Booksheet, which updates itself when due.
 -- 1.4.12: a thin double rule under the title, like The Booksheet's masthead,
 -- and every headline in bold (only the first was).
--- 1.4.60: and Book Marks' reviews (aleph_book_marks.lua), one in turn with
--- The Booksheet's headlines; a tap on one of them opens the review.
+-- 1.5.18: Book Marks' reviews (added by Aleph from 1.4.60) are gone: The
+-- Booksheet now has them itself.
 W.booksheet = function(ctx, w, hh)
     local Booksheet = require("aleph_booksheet")
-    local BookMarks = require("aleph_book_marks")
     local title = "The Booksheet"
-    local host = ctx.menu
-    local marks = BookMarks.enabled(host and host.settings) and BookMarks.items(host) or {}
-    local installed = Booksheet.installed()
-    if not installed and #marks == 0 then
+    if Booksheet.forgetBookMarks then Booksheet.forgetBookMarks() end
+    if not Booksheet.installed() then
         return emptyTile(ctx, w, hh, title, "newspaper", _("Install The Booksheet plugin to see book news here."))
     end
-    local ed = installed and Booksheet.read() or nil
-    if (not ed or #ed.stories == 0) and #marks == 0 then
+    local ed = Booksheet.read()
+    if not ed or #ed.stories == 0 then
         return emptyTile(ctx, w, hh, title, "newspaper", _("Open The Booksheet once and its headlines appear here."))
     end
-    ed = { updated_at = ed and ed.updated_at, stories = BookMarks.merge(ed and ed.stories or {}, marks) }
     local pad = px(12)
     local iw, ih = w - 2 * pad, hh - 2 * pad
     local wide = iw >= px(260)
@@ -1553,7 +1549,7 @@ W.booksheet = function(ctx, w, hh)
                 if source and source.free then source:free() end
                 break
             end
-            blocks[#blocks + 1] = { line = line, source = source, book_marks = story.book_marks }
+            blocks[#blocks + 1] = { line = line, source = source }
             sum = sum + h
         end
         local shown = #blocks
@@ -1564,13 +1560,8 @@ W.booksheet = function(ctx, w, hh)
         if shown > 0 and lead > 0 then items[#items + 1] = space(nil, lead) end
         for i, b in ipairs(blocks) do
             if i > 1 then items[#items + 1] = space(nil, gap) end
-            if b.book_marks then
-                -- (1.4.60: a Book Marks review: its own tap)
-                items[#items + 1] = BoardUI.hit(vstack({ w = iw }, { b.line, b.source or false }), { kind = "book-marks", index = b.book_marks })
-            else
-                items[#items + 1] = b.line
-                if b.source then items[#items + 1] = b.source end
-            end
+            items[#items + 1] = b.line
+            if b.source then items[#items + 1] = b.source end
         end
         items[#items + 1] = flex(0)
         if foot then items[#items + 1] = foot end

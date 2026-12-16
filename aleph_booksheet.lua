@@ -100,4 +100,25 @@ function Booksheet.open(ui)
     return done
 end
 
+-- 1.5.18: Book Marks' reviews were Aleph's own addition (1.4.60–1.5.17);
+-- The Booksheet has them now. What Aleph kept for them is deleted once.
+local forgot = false
+function Booksheet.forgetBookMarks()
+    if forgot then return end
+    forgot = true
+    pcall(function()
+        local settings = require("datastorage"):getSettingsDir()
+        local lfs = require("libs/libkoreader-lfs")
+        os.remove(settings .. "/aleph_book_marks.lua")
+        os.remove(settings .. "/aleph_book_marks.lua.new")
+        local dir = settings .. "/aleph_book_marks"
+        if lfs.attributes(dir, "mode") == "directory" then
+            for f in lfs.dir(dir) do
+                if f ~= "." and f ~= ".." then os.remove(dir .. "/" .. f) end
+            end
+            lfs.rmdir(dir)
+        end
+    end)
+end
+
 return Booksheet

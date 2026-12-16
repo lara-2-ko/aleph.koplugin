@@ -268,6 +268,14 @@ function Picture.release()
 end
 function Picture.cacheSize() return #cache end
 
+-- Whether a decoded picture carries an alpha channel (grey + alpha, or
+-- RGBA as MuPDF gives a PNG with transparency).
+function Picture.hasAlpha(bb)
+    local ok, t = pcall(function() return bb:getType() end)
+    if not ok or t == nil then return false end
+    return t == Blitbuffer.TYPE_BB8A or t == Blitbuffer.TYPE_BBRGB32
+end
+
 -- Where a picture iw x ih goes in a w x h space: its scaled size, the part
 -- of it shown (sx, sy) and where it is drawn (dx, dy). fit: "fill" (the
 -- whole space, edges trimmed) or "whole" (all of it, centred).
@@ -305,10 +313,15 @@ function Picture.image(c, w, h)
         local p = Picture.place(src:getWidth(), src:getHeight(), w, h, c.fit)
         scaled = RenderImage:scaleBlitBuffer(src, p.sw, p.sh, true)
         if scaled ~= src then src = nil end -- (freed by the scaling)
-        out = Blitbuffer.new(p.cw, p.ch, screenType())
-        out:fill(Blitbuffer.COLOR_WHITE)
+        -- 1.5.4: a picture with transparent parts (a PNG with an alpha
+        -- channel) keeps them: it is copied with its alpha and painted
+        -- blended over the Home screen. Copied onto white with a plain
+        -- blit, the transparent pixels (black, alpha 0) showed black.
+        local alpha = Picture.hasAlpha(scaled)
+        out = Blitbuffer.new(p.cw, p.ch, alpha and scaled:getType() or screenType())
+        if not alpha then out:fill(Blitbuffer.COLOR_WHITE) end
         out:blitFrom(scaled, 0, 0, p.sx, p.sy, p.cw, p.ch)
-        return { key = key, bb = out, dx = p.dx, dy = p.dy }
+        return { key = key, bb = out, dx = p.dx, dy = p.dy, alpha = alpha }
     end)
     if scaled then pcall(scaled.free, scaled) end
     if src and src ~= scaled then pcall(src.free, src) end
@@ -331,7 +344,17 @@ function PictureView:paintTo(bb, x, y)
     self.dimen = Geom:new{ x = x, y = y, w = self.w, h = self.h }
     local p = self.pic
     if p and p.bb then
-        bb:blitFrom(p.bb, x + p.dx, y + p.dy, 0, 0, p.bb:getWidth(), p.bb:getHeight())
+        local w, h = p.bb:getWidth(), p.bb:getHeight()
+        if p.alpha then
+            -- MuPDF decodes with premultiplied alpha.
+            local dither = false
+            pcall(function() dither = require("device").screen.sw_dithering and true or false end)
+            local name = dither and "ditherpmulalphablitFrom" or "pmulalphablitFrom"
+            if not bb[name] then name = bb.pmulalphablitFrom and "pmulalphablitFrom" or "alphablitFrom" end
+            bb[name](bb, p.bb, x + p.dx, y + p.dy, 0, 0, w, h)
+        else
+            bb:blitFrom(p.bb, x + p.dx, y + p.dy, 0, 0, w, h)
+        end
     end
 end
 Picture.View = PictureView

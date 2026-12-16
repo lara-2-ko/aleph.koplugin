@@ -155,6 +155,46 @@ function Local:hiddenCount()
     for _i, b in ipairs(self.books or {}) do if b.path and h[b.path] then n = n + 1 end end
     return n
 end
+-- 1.5.13: comics kept apart (Settings > Library > Keep comics apart, on
+-- unless turned off): left out of the Library list and listed in Comics
+-- (Menu > Comics). Only the Library list: Home, Authors, Series, Genres,
+-- searches, the reading goal and the statistics count them as before.
+-- A comic: a CBZ, CBR, CB7 or CBT file, or any book in a folder named Comics,
+-- Comic or Manga (any case, at any depth).
+local COMIC_KINDS = { CBZ = true, CBR = true, CB7 = true, CBT = true }
+local COMIC_FOLDERS = { comics = true, comic = true, manga = true }
+function Local.isComic(b)
+    if type(b) ~= "table" then return false end
+    local fmt = b.format
+    if type(fmt) ~= "string" and type(b.path) == "string" then fmt = b.path:match("%.([^%./]+)$") end
+    if type(fmt) == "string" and COMIC_KINDS[fmt:upper()] then return true end
+    if type(b.path) == "string" then
+        local dir = b.path:match("^(.*)/[^/]*$") or ""
+        for part in dir:gmatch("[^/]+") do
+            if COMIC_FOLDERS[part:lower()] then return true end
+        end
+    end
+    return false
+end
+function Local:comicsApart()
+    return not (type(self.settings) == "table" and self.settings.comics_apart == false)
+end
+-- Comics on this device, not hidden.
+function Local:comicCount()
+    local h = self:hiddenSet()
+    local n = 0
+    for _i, b in ipairs(self.books or {}) do
+        if Local.isComic(b) and not (h and b.path and h[b.path]) then n = n + 1 end
+    end
+    return n
+end
+-- Titles with their numbers padded, so "Ch. 2" comes before "Ch. 10".
+function Local.naturalKey(title)
+    return (tostring(title or ""):lower():gsub("%d+", function(d)
+        if #d >= 12 then return d end
+        return string.rep("0", 12 - #d) .. d
+    end))
+end
 -- The books of `list` that are not hidden (the same list when none is).
 function Local:visible(list)
     local h = self:hiddenSet()
@@ -592,10 +632,13 @@ Local.sameBook = sameBook
 -- tags; those lacking either are read again, once.
 -- 1.3.933: those whose title names another book than the file name does (the
 -- title of a file since replaced) are read once more too.
-local PROPS_VERSION = 3
+-- 1.5.12: those with no series are read once more, for the EPUB 3 series
+-- (belongs-to-collection) that was not read before (GitHub issue 21).
+local PROPS_VERSION = 4
 -- 1.4.80: highlights keep their colour (for Highlight of the day's colours):
 -- a book with highlights kept from before is read again once.
-local HL_VERSION = 2
+-- 1.5.13: and where they are in the book (pos, page), for Open in book.
+local HL_VERSION = 3
 
 local function otherTitle(path, title, authors)
     if type(authors) == "table" then authors = table.concat(authors, "\n") end
@@ -617,6 +660,113 @@ local function fileDetails(path, props)
     return out
 end
 
+-- 1.5.14: a comic with no series of its own (no ComicInfo.xml, or one
+-- without a series) is given one from its title or file name, so its
+-- chapters make one series: "Naruto - Vol. 1, Ch. 2 - Masashi Kishimoto" is
+-- "Naruto", number 2. The number is the chapter's (or issue's), else the
+-- volume's, else a number at the end ("One Piece 001"); a letter after it
+-- ("Ch. 1a") adds a hundredth per letter. Kept only in Aleph's library
+-- (book.series_guessed), never written to the book.
+local VOL_MARKS = { "vol%.?%s*", "volume%s*", "v", "tome%s*", "tomo%s*", "том%s*", "Том%s*", "т%.%s*", "Т%.%s*" }
+local CH_MARKS = { "ch%.?%s*", "chapter%s*", "chap%.?%s*", "c", "#%s*", "issue%s*", "no%.%s*", "cap%.?%s*", "глава%s*", "Глава%s*", "гл%.%s*" }
+local NUM = "(%d+%.?%d*)(%a?)"
+
+local function markNumber(low, marks)
+    local best, num, letter
+    for _i, m in ipairs(marks) do
+        local at, _e, n, l = low:find("[^%w]" .. m .. NUM)
+        if at and (not best or at < best) then best, num, letter = at, n, l end
+    end
+    if not best then return nil end
+    local value = tonumber((num:gsub("%.$", "")))
+    if value and letter and letter ~= "" then value = value + (letter:lower():byte() - 96) / 100 end
+    return best, value
+end
+
+function Local.guessComicSeries(title)
+    if type(title) ~= "string" then return nil end
+    local t = title:gsub("%.[Cc][Bb][ZzRrTt7]$", ""):gsub("_", " ")
+    -- Trailing bits in brackets: "(2019)", "[Digital]".
+    local prev
+    repeat prev = t; t = t:gsub("%s*%b()%s*$", ""):gsub("%s*%b[]%s*$", "") until t == prev
+    local low = " " .. t:lower()
+    local vat, vol = markNumber(low, VOL_MARKS)
+    local cat, ch = markNumber(low, CH_MARKS)
+    local cut, index
+    if vat or cat then
+        cut = math.min(vat or math.huge, cat or math.huge)
+        index = ch or vol
+    else
+        local head, n = t:match("^(.-)[%s%-]+(%d+%.?%d*)%s*$")
+        if not head then return nil end
+        cut, index = #head + 2, tonumber((n:gsub("%.$", "")))
+    end
+    if cut - 2 < 1 then return nil end
+    local series = t:sub(1, cut - 2):gsub("[%s%-,%.:;~]+$", ""):gsub("^%s+", "")
+    if series == "" or not series:find("%S") then return nil end
+    return series, index
+end
+
+-- Sets or clears a comic's guessed series (again on every scan: cheap).
+function Local.applyComicSeries(b)
+    if type(b) ~= "table" then return b end
+    if b.series_guessed then b.series, b.seriesIndex, b.series_guessed = nil, nil, nil end
+    if blank(b.series) and Local.isComic(b) then
+        local series, index = Local.guessComicSeries(b.title)
+        if not series and type(b.path) == "string" then series, index = Local.guessComicSeries(b.path:match("([^/]+)$")) end
+        if series then b.series, b.seriesIndex, b.series_guessed = series, index, true end
+    end
+    return b
+end
+
+-- 1.5.14: the Comics list with each series of two or more comics as one
+-- entry ({ group = true, series_of, members, group_first, ... }), where its
+-- first comic in the list stood. Its state: read when all are, reading when
+-- any is read or begun (progress: the share read), else unread.
+function Local.groupComics(books)
+    local count = {}
+    for _i, b in ipairs(books or {}) do
+        if not blank(b.series) then count[b.series] = (count[b.series] or 0) + 1 end
+    end
+    local out, groups = {}, {}
+    for _i, b in ipairs(books or {}) do
+        local name = b.series
+        if not blank(name) and count[name] >= 2 then
+            local g = groups[name]
+            if not g then
+                g = { group = true, id = "comics-series:" .. name, title = name, series_of = name, members = {},
+                    authors = b.authors, format = b.format }
+                groups[name] = g
+                out[#out + 1] = g
+            end
+            g.members[#g.members + 1] = b
+        else
+            out[#out + 1] = b
+        end
+    end
+    for _name, g in pairs(groups) do
+        local n, read, sum, begun = #g.members, 0, 0, false
+        local first
+        for _i, b in ipairs(g.members) do
+            if not first or (tonumber(b.seriesIndex) or math.huge) < (tonumber(first.seriesIndex) or math.huge) then first = b end
+            local done = b.readStatus == "read"
+            if done then read = read + 1 end
+            local pct = done and 100 or (tonumber(b.progressPercentage) or 0)
+            if pct > 0 then begun = true end
+            sum = sum + pct
+            if (b.last_open or 0) > (g.last_open or 0) then g.last_open, g.lastReadAt = b.last_open, b.lastReadAt end
+            if b.finishedOn and (not g.finishedOn or tostring(b.finishedOn) > tostring(g.finishedOn)) then g.finishedOn = b.finishedOn end
+            if (b.added or 0) > (g.added or 0) then g.added = b.added end
+        end
+        g.group_first, g.count = first, n
+        if read == n then g.readStatus = "read"; g.progressPercentage = 100
+        elseif begun then g.readStatus = "reading"; g.progressPercentage = math.floor(sum / n + 0.5)
+        else g.readStatus = "unread"; g.progressPercentage = 0; g.finishedOn = nil end
+        if g.readStatus ~= "read" then g.finishedOn = nil end
+    end
+    return out
+end
+
 function Local:readBook(path, attr, history, old)
     local open_here = self.ui and self.ui.document and self.ui.document.file == path
     -- Neither the book nor its sidecar changed since the last scan: the entry
@@ -625,7 +775,8 @@ function Local:readBook(path, attr, history, old)
     local epub = path:lower():match("%.epub$") ~= nil
     local stale = epub and old ~= nil and (
         ((old.dv or 1) < 2 and (blank((old.props or {}).description) or blank((old.props or {}).keywords)))
-        or ((old.dv or 1) < PROPS_VERSION and otherTitle(path, old.title, old.authors)))
+        or ((old.dv or 1) < 3 and otherTitle(path, old.title, old.authors))
+        or ((old.dv or 1) < 4 and blank(old.series) and blank((old.props or {}).series)))
     local hl_old = old ~= nil and type(old.highlights) == "table" and #old.highlights > 0 and (old.hv or 1) < HL_VERSION
     if not stale and not hl_old and stamp and old and old.sidecar == stamp and old.modified == attr.modification and old.size == attr.size then
         old.last_open = history[path] or 0
@@ -636,7 +787,7 @@ function Local:readBook(path, attr, history, old)
             Local.fillOpf(old, path, old.koreader_pages, true)
             old._refreshed = true
         end
-        return old
+        return Local.applyComicSeries(old)
     end
     local ds = open_here and self.ui.doc_settings or DocSettings:open(path)
     local props = ds:readSetting("doc_props")
@@ -727,20 +878,21 @@ function Local:readBook(path, attr, history, old)
         if a.pos0 and a.text and a.text ~= "" then
             book.highlights[#book.highlights+1] = {text = a.text, note = a.note, bookId = path,
                 bookTitle = book.title, chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime,
-                color = a.color}
+                color = a.color, pos = a.pos0, page = a.page}
         end
     end
     if #book.highlights == 0 then
-        for _i, page in pairs(ds:readSetting("highlight", {})) do
+        for page_no, page in pairs(ds:readSetting("highlight", {})) do
             for _i, a in pairs(page) do
                 if type(a) == "table" and a.text then
                     book.highlights[#book.highlights+1] = {text = a.text, note = a.note, bookId = path, bookTitle = book.title,
-                        chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime, color = a.color}
+                        chapter = a.chapter, chapterTitle = a.chapter, datetime = a.datetime, color = a.color,
+                        pos = a.pos0, page = page_no}
                 end
             end
         end
     end
-    return book
+    return Local.applyComicSeries(book)
 end
 
 -- Aleph modification, 2026-12-05 (1.3.955): a long scan saves and shows what
@@ -817,7 +969,10 @@ function Local:scanCoroutine()
                     if not old[path] then added = true end
                     local was_read = old[path]
                     if not was_read or was_read.modified ~= book.modified or was_read.size ~= book.size then unsaved = unsaved + 1 end
-                    if not old[path] or (book ~= old[path] and book.sidecar ~= old[path].sidecar) then dirty = true end
+                    -- 1.5.12: a changed file with no sidecar too (its new date
+                    -- was never saved, so every scan read it again).
+                    if not old[path] or (book ~= old[path] and (book.sidecar ~= old[path].sidecar
+                        or book.modified ~= old[path].modified or book.size ~= old[path].size)) then dirty = true end
                     -- An entry read again keeps the cover found for the same file.
                     local was = old[path]
                     if was and book ~= was and was.modified == book.modified and was.size == book.size then
@@ -1110,10 +1265,11 @@ function Local:deleteCollection(name)
 end
 
 -- Every file format in the library with its number of books.
-function Local:formats()
+-- comics: as in Local:query ("only", "exclude" or nil).
+function Local:formats(comics)
     local counts, result = {}, {}
     for _i, b in ipairs(self.books) do
-        if b.format and b.format ~= "" then counts[b.format] = (counts[b.format] or 0) + 1 end
+        if b.format and b.format ~= "" and (not comics or (comics == "only") == Local.isComic(b)) then counts[b.format] = (counts[b.format] or 0) + 1 end
     end
     for name, count in pairs(counts) do result[#result+1] = {name = name, count = count} end
     table.sort(result, function(a, b) return a.name < b.name end)
@@ -1151,6 +1307,8 @@ function Local:query(params)
     -- 1.4.101: hidden books left out, unless asked for.
     local hidden, show_hidden = self:hiddenSet(), params.hidden
     if show_hidden == "only" and not hidden then return {} end
+    -- 1.5.13: "only" (Comics) or "exclude" (the Library list).
+    local comics = params.comics
     -- The cheap tests first; the joined and lower-cased text only for a search
     -- or an author filter, and the search text kept per book between queries
     -- (not in the index file).
@@ -1162,6 +1320,7 @@ function Local:query(params)
             and (not status or status == "all" or b.readStatus == status)
             and (not params.series or b.series == params.series)
             and (not params.format or b.format == params.format)
+            and (not comics or (comics == "only") == Local.isComic(b))
             and (not params.author or authorOf(b, params.author))
             and (q == "" or searchText(b):find(q, 1, true))
             and (not params.genre or hasGenre(b, params.genre))
@@ -1191,6 +1350,7 @@ function Local:query(params)
             local s = b.series and (no_articles and require("aleph_articles").sortName(b.series) or b.series:lower()) or "\255"
             return s .. "\1" .. string.format("%09.2f", b.seriesIndex or 0) .. "\1" .. b.title:lower()
         end
+        if comics == "only" then return Local.naturalKey(b.title) end
         return b.title:lower()
     end
     local keys = {}
@@ -2092,7 +2252,8 @@ function Local.highlightColour(h)
     return (type(c) == "string" and c ~= "") and c:lower() or "gray"
 end
 
-function Local.highlightOfTheDay(highlights, colours, day)
+-- The highlights Highlight of the day picks from.
+function Local.highlightPool(highlights, colours)
     local pool = highlights or {}
     if type(colours) == "table" and #colours > 0 then
         local want = {}
@@ -2102,8 +2263,21 @@ function Local.highlightOfTheDay(highlights, colours, day)
             if want[Local.highlightColour(h)] then pool[#pool + 1] = h end
         end
     end
+    return pool
+end
+
+-- 1.5.13: skip, the times Next quote was tapped today, moves along the pool.
+function Local.highlightOfTheDay(highlights, colours, day, skip)
+    local pool = Local.highlightPool(highlights, colours)
     if #pool == 0 then return nil end
-    return pool[((tonumber(day) or 1) - 1) % #pool + 1]
+    return pool[((tonumber(day) or 1) - 1 + (tonumber(skip) or 0)) % #pool + 1]
+end
+
+-- How many times Next quote was tapped on the day given ("YYYY-MM-DD").
+function Local.hotdSkip(settings, today)
+    local s = type(settings) == "table" and settings.hotd_skip
+    if type(s) == "table" and s.day == today then return tonumber(s.n) or 0 end
+    return 0
 end
 
 function Local:dashboard()
@@ -2160,7 +2334,8 @@ function Local:dashboard()
         -- And for Monthly challenge, Year projection and Diversity score
         -- (aleph_more_stats.lua): the books themselves, not copied.
         finishedBooks = finished, readingBooks = reading, libraryGenres = #self:genres(),
-        highlightOfTheDay = Local.highlightOfTheDay(highlights, self.settings and self.settings.hotd_colours, tonumber(os.date("%j"))),
+        highlightOfTheDay = Local.highlightOfTheDay(highlights, self.settings and self.settings.hotd_colours, tonumber(os.date("%j")),
+            Local.hotdSkip(self.settings, os.date("%Y-%m-%d"))),
         browseCounts = {authors=#authors,series=#series,inProgress=#reading_shown,read=#finished_shown,libraries=#(self.settings.library_roots or {}),
             collections=#self:collectionList()},
         boardNames = {authors=labels(authors),series=labels(series),collections=(function()

@@ -46,6 +46,7 @@ local ALEPH = {
     { id = "aleph:library", label = function() return _("Library") end, icon = "library", run = { kind = "link", link = "library" } },
     { id = "aleph:series", label = function() return _("Series") end, icon = "layers-2", run = { kind = "link", link = "series" } },
     { id = "aleph:authors", label = function() return _("Authors") end, icon = "user-round", run = { kind = "link", link = "authors" } },
+    { id = "aleph:comics", label = function() return _("Comics") end, icon = "image", run = { kind = "link", link = "comics" } },
     { id = "aleph:collections", label = function() return _("Collections") end, icon = "folder-open", run = { kind = "link", link = "collections" } },
     { id = "aleph:history", label = function() return _("History") end, icon = "calendar-clock", run = { kind = "link", link = "history" } },
     { id = "aleph:search", label = function() return _("Search") end, icon = "search", run = { kind = "link", link = "search" } },

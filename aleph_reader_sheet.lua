@@ -696,6 +696,7 @@ local function onAction(page, action)
 end
 
 function Sheet.open(ui)
+    if require("aleph_rerender").block("reader sheet") then return nil end
     if not ui or not ui.document then return nil end
     local page = MenuPage:new{
         name = "aleph_reader_sheet",

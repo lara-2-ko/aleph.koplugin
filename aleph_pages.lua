@@ -205,6 +205,46 @@ function Pages.propsFromOpf(xml)
         if name == "calibre:series" and content then props.series = clean(content)
         elseif name == "calibre:series_index" and content then props.series_index = tonumber(clean(content)) end
     end
+    -- Aleph modification, 2026-12-16 (1.5.12): the EPUB 3 way, which Calibre
+    -- writes in place of calibre:series: <meta property="belongs-to-collection"
+    -- id="x">Series</meta>, refined by collection-type and group-position.
+    -- Books never opened lost their series (GitHub issue 21).
+    if not props.series and xml:find("belongs-to-collection", 1, true) then
+        local function attr(attrs, key)
+            return attrs:match("%s" .. key .. '%s*=%s*"([^"]*)"') or attrs:match("%s" .. key .. "%s*=%s*'([^']*)'")
+        end
+        -- Each <meta ...>text</meta> with text (self-closing ones have none).
+        local metas = {}
+        for attrs, body in xml:gmatch("<[%w_]*:?meta(%s[^>]*)>([^<]*)<") do
+            if not attrs:match("/%s*$") then metas[#metas + 1] = { attrs = attrs, text = clean(body) } end
+        end
+        local refines = {}
+        for _i, m in ipairs(metas) do
+            local ref, prop = attr(m.attrs, "refines"), attr(m.attrs, "property")
+            if ref and prop then
+                ref = ref:gsub("^#", "")
+                refines[ref] = refines[ref] or {}
+                refines[ref][prop] = m.text
+            end
+        end
+        local first
+        for _i, m in ipairs(metas) do
+            local name = m.text
+            if attr(m.attrs, "property") == "belongs-to-collection" and name then
+                local id = attr(m.attrs, "id")
+                local r = id and refines[id] or {}
+                local kind = r["collection-type"]
+                -- A collection marked as a set (not a series) is not taken;
+                -- an unmarked one is, if no marked series comes.
+                if kind == "series" then first = { name, r["group-position"] }; break end
+                if kind == nil and not first then first = { name, r["group-position"] } end
+            end
+        end
+        if first then
+            props.series = first[1]
+            props.series_index = tonumber(first[2])
+        end
+    end
     return props
 end
 

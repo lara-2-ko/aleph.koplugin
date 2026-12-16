@@ -413,6 +413,12 @@ function Mem.tidy(where, above_mb)
     if lua0 < (above_mb or 0) * 1024 then return nil end
     local busy = busyWithChildren()
     if busy then return nil end
+    -- 1.5.8: nor while KOReader re-renders the book (aleph_rerender.lua).
+    local okR, held = pcall(function() return require("aleph_rerender").running() end)
+    if okR and held then
+        pcall(function() require("logger").info("Aleph: memory tidy put off while the book updates:", where) end)
+        return nil
+    end
     collectgarbage("collect")
     local lua1 = collectgarbage("count")
     local freed = math.floor((lua0 - lua1) / 1024 + 0.5)

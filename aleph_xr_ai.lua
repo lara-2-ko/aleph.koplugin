@@ -365,6 +365,7 @@ end
 -- Asks for the descriptions. done(n, why): how many names were described,
 -- or nil and why not. Returns false (and why) when it cannot start.
 function AI.describe(ui, done)
+    if require("aleph_rerender").block("X-Ray description") then return false end
     local XR = require("aleph_xr")
     if job then return false, "busy" end
     if not AI.ready() then return false, "no key" end

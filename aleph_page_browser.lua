@@ -490,6 +490,7 @@ function PageBrowser.openMore(page)
 end
 
 function PageBrowser.open(ui)
+    if require("aleph_rerender").block("page browser") then return nil end
     if not ui or not ui.document then return nil end
     local total = pageCount(ui)
     local page

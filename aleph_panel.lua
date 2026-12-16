@@ -95,13 +95,22 @@ end
 
 -- Rebuilds and repaints, the panel's own rectangle only (the larger of the
 -- old and new one when the panel changed size).
+-- 1.5.10: the panel is see-through outside its box, so when it shrinks (the
+-- Goodreads cookie screen once the cookie arrived) the screen behind is
+-- repainted too; else the old box's edges stayed, also after closing.
 function Panel:refresh()
     local before = self.panel_rect and self.panel_rect:copy() or nil
     self:rebuild()
     local region = self:region()
-    if before then region = region:combine(before) end
+    local shrank = false
+    if before then
+        local now = self.panel_rect
+        shrank = not now or not (now.x <= before.x and now.y <= before.y
+            and now.x + now.w >= before.x + before.w and now.y + now.h >= before.y + before.h)
+        region = region:combine(before)
+    end
     local dither = self:dither()
-    UIManager:setDirty(self, function() return "ui", region, dither end)
+    UIManager:setDirty(shrank and "all" or self, function() return "ui", region, dither end)
 end
 
 -- `extra` is something drawn over the page that is not part of the panel (the

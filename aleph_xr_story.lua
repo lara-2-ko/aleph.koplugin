@@ -499,6 +499,7 @@ end
 -- why it stopped, if it did; more when a further update is needed.
 -- Returns false and why when it cannot start.
 function Story.update(ui, o, done)
+    if require("aleph_rerender").block("X-Ray story") then return false end
     o = o or {}
     local AI = require("aleph_xr_ai")
     local XR = require("aleph_xr")

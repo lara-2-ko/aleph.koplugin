@@ -864,7 +864,7 @@ local WHERE_LABELS = { device = _("On this device"), elsewhere = _("Not on this 
 -- A list of one author, series, search or shelf is its own list: it neither
 -- takes the saved filters nor saves the ones set on it.
 local function isScoped(params)
-    return params.search or params.author or params.series or params.ids or params.genre or params.hidden
+    return params.search or params.author or params.series or params.ids or params.genre or params.hidden or params.comics
 end
 -- Language, Pages and Released are offered only once the extra filters are
 -- turned on (Settings > Library): they need each book's details read.
@@ -959,9 +959,39 @@ function Browser:libraryEmpty(total_books)
         action = { label = _("Clear filters"), action = { kind = "clear-filters" } } }
 end
 
+-- 1.5.13: comics kept apart: "only" in Comics, "exclude" in the plain
+-- Library list of this device (not in a list of one author, series, genre,
+-- collection or search), nil elsewhere.
+-- 1.5.14: the plain Library shows Books or Comics, as the switch under its
+-- title was last left (settings.library_kind); the switch shows when there
+-- are comics.
+function Browser:showsComicsSwitch(params)
+    params = params or self.params or {}
+    local lib = self.local_library
+    return self.library_source == "local" and not self.library_scoped and not params.collection
+        and lib and lib.comicsApart and lib:comicsApart() and lib:comicCount() > 0 or false
+end
+function Browser:comicsScope(params)
+    params = params or {}
+    if params.comics then return params.comics end
+    if self:showsComicsSwitch(params) then
+        return self.settings.library_kind == "comics" and "only" or "exclude"
+    end
+    local lib = self.local_library
+    if self.library_source == "local" and not self.library_scoped and not params.collection
+        and lib and lib.comicsApart and lib:comicsApart() then return "exclude" end
+    return nil
+end
 function Browser:buildLibrary(m)
     if self.index_kind then return self:buildIndexPage(m) end
     local params = self.params
+    local scope = self:comicsScope(params)
+    if scope ~= params.comics then
+        local copy = {}
+        for k, v in pairs(params) do copy[k] = v end
+        copy.comics = scope
+        params = copy
+    end
     local cweb = self.library_source == "cweb"
     local kindle = self.library_source == "kindle"
     local webdav = self.library_source == "webdav"
@@ -970,6 +1000,9 @@ function Browser:buildLibrary(m)
     if cweb then self:cwebSync(false) end
     local books = lib and lib:query(params) or {}
     self.results = books
+    -- 1.5.14: in Comics, a series of comics is one entry (its page on a tap).
+    if scope == "only" and not params.series and not params.search then books = Local.groupComics(books) end
+    local function coverOf(b) return b.group_first or b end
     local view = self.settings.library_view == "list" and "list" or "grid"
     -- One series has its own page (BookOrbit's series page): the stack of its
     -- covers, how far through it you are, Up next, then the books in order.
@@ -989,7 +1022,7 @@ function Browser:buildLibrary(m)
         if self.cover_pending[queued.id] == "prefetch" then self.cover_pending[queued.id] = nil end
     end
     self.cover_prefetch = {}
-    for i = self.page * per + 1, math.min(#books, (self.page + 1) * per) do self:prepareCover(books[i], true) end
+    for i = self.page * per + 1, math.min(#books, (self.page + 1) * per) do self:prepareCover(coverOf(books[i]), true) end
 
     local letters = ListData.lettersOf(entries, groupOf)
     local sheet = self.library_sheet
@@ -1051,6 +1084,7 @@ function Browser:buildLibrary(m)
     local ctx = {
         screen_w = m.w, screen_h = m.h, marks = false,
         run = function(a, _i, hold)
+            if hold and a and a.kind == "comics-series" then self:boardRun(a) return end
             if hold then
                 -- 1.3.951: Calibre-Web's books are selected too, to download.
                 if cweb then self:selectHold(a) return end
@@ -1062,7 +1096,13 @@ function Browser:buildLibrary(m)
                 if not self:selectHold(a) then self:boardHoldBook(a) end
             else self:boardRun(a) end
         end,
-        env = { thumb = function(book) self:prepareCover(book); return book.cover_path end,
+        env = { thumb = function(book)
+                local cb = coverOf(book)
+                self:prepareCover(cb)
+                cb = self.by_id[cb.id] or cb
+                if book.group then book.cover_checked = cb.cover_checked end
+                return cb.cover_path
+            end,
             on_device = (cweb or webdav) and function(b) return b.on_device end or nil, offline = cweb and not online or nil,
             -- 1.4.64: Kindle books that cannot be opened here are dimmed.
             dim = kindle and function(b) return b.kindle and b.kindle.mode == "blocked" end or nil },
@@ -1071,8 +1111,9 @@ function Browser:buildLibrary(m)
         toolbar = { view = view, buttons = {
             { icon = "arrow-up-down", label = self:sortLabel(params), action = { kind = "sort-sheet" }, key = "tb-sort" },
             { icon = "list-filter", label = (status and STATUS_SHORT[status]) or (cweb and WHERE_LABELS[params.where]) or (params.genre or params.format or params.language
-                or self.local_library.pageBandLabel(params.pages) or self.local_library.decadeLabel(params.released)) or _("All books"),
-                on = filtered and true or false, action = { kind = "sort-sheet" }, key = "tb-show" },
+                or self.local_library.pageBandLabel(params.pages) or self.local_library.decadeLabel(params.released))
+                or (scope == "only" and _("Comics")) or _("All books"),
+                on = (filtered or scope == "only") and true or false, action = { kind = "sort-sheet" }, key = "tb-show" },
             cweb and { icon = "cloud", label = require("aleph_cweb").label(_("Calibre-Web")), on = true, action = { kind = "sort-sheet" }, key = "tb-collection" }
                 or kindle and { icon = "tablet", label = _("Kindle"), on = true, action = { kind = "sort-sheet" }, key = "tb-collection" }
                 or { icon = "library", label = self:collectionLabel(params), on = params.collection ~= nil,
@@ -1084,6 +1125,7 @@ function Browser:buildLibrary(m)
                 groupOf = groupOf, gutter = gutter, first_only = carried, screen_w = m.w, screen_h = m.h,
                 select = sel ~= nil, selected = sel and function(b) return sel.ids[b.id] and true or false end,
                 action = function(b)
+                    if b.group then return sel and { kind = "noop" } or { kind = "comics-series", series = b.series_of } end
                     if sel then return { kind = "select-toggle", book_id = b.id } end
                     return { kind = "detail", book_id = b.id }
                 end,
@@ -1112,10 +1154,44 @@ function Browser:buildLibrary(m)
 end
 -- The series page: header, then a summary (stacked covers, "x of N read", one
 -- segment per book, Up next and Continue) over the books in reading order.
+-- 1.5.16: the books can be shown in another order (the sort button by
+-- Reading order); the summary above keeps the reading order.
+local SERIES_SORTS = { { "series" }, { "series", "desc" }, { "title" }, { "title", "desc" },
+    { "recently_added" }, { "recently_added", "asc" }, { "published" }, { "published", "asc" } }
+function Browser:seriesSortLabel(params)
+    if (params.sort or "series") == "series" and params.order ~= "desc" then return _("Reading order") end
+    return self:sortLabel({ sort = params.sort, order = params.order })
+end
+function Browser:showSeriesSorts()
+    local p = self.params or {}
+    local entries, current = {}, 1
+    for i, so in ipairs(SERIES_SORTS) do
+        local sort, order = so[1], so[2]
+        if (p.sort or "series") == sort and p.order == order then current = i end
+        entries[#entries + 1] = { self:seriesSortLabel({ sort = sort, order = order }), function()
+            if self.closed or not self.params then return end
+            self.params.sort, self.params.order, self.page = sort, order, 1
+            -- 1.5.17: kept, so every series page opens in this order.
+            self:persistSetting("series_page_sort", (sort ~= "series" or order) and { sort = sort, order = order } or nil)
+            self:updateItems()
+            if sort == "published" and self.askLibraryDates then self:askLibraryDates() end
+        end }
+    end
+    self:choices(_("Sort by"), entries, current)
+end
 function Browser:buildSeriesPage(m, books, view)
     local states, indexes = {}, {}
     local next_book, cur
     local finished, reading = 0, 0
+    local params = self.params or {}
+    local shown = books
+    if (params.sort or "series") ~= "series" or params.order == "desc" then
+        local lib = self:library()
+        local q = {}
+        for k, v in pairs(params) do q[k] = v end
+        q.sort, q.order = "series", nil
+        books = lib and lib:query(q) or books
+    end
     for i, b in ipairs(books) do
         local st = ListData.stateOf(b)
         states[i] = st == "finished" and "finished" or st == "reading" and "reading" or "unread"
@@ -1126,7 +1202,7 @@ function Browser:buildSeriesPage(m, books, view)
     if not next_book then
         for i, b in ipairs(books) do if states[i] ~= "finished" then next_book, cur = b, i; break end end
     end
-    local layout = LV.seriesLayout(m.w, m.h, view, #books, false)
+    local layout = LV.seriesLayout(m.w, m.h, view, #shown, false)
     self.page_count = layout.pages
     self.page = math.max(1, math.min(self.page, layout.pages))
     self.library_per, self.library_present = nil, nil
@@ -1136,7 +1212,7 @@ function Browser:buildSeriesPage(m, books, view)
     end
     self.cover_prefetch = {}
     local first = self.page == 1 and 1 or (layout.first + (self.page - 2) * layout.rest + 1)
-    local last = math.min(#books, self.page == 1 and layout.first or (first + layout.rest - 1))
+    local last = math.min(#shown, self.page == 1 and layout.first or (first + layout.rest - 1))
     local who = books[1] and books[1].authors and books[1].authors[1]
     local sub = who and (who .. " · " .. ListData.bookCount(#books)) or ListData.bookCount(#books)
     -- Holding a book starts a selection, as in the library list; while it
@@ -1144,8 +1220,8 @@ function Browser:buildSeriesPage(m, books, view)
     local sel = self.select
     if sel then sub = _("Tap books to add or remove") end
     local sm = {
-        entries = books, view = view, screen_w = m.w, screen_h = m.h, local_page = self.page,
-        order_label = _("Reading order"),
+        entries = shown, view = view, screen_w = m.w, screen_h = m.h, local_page = self.page,
+        order_label = self:seriesSortLabel(params), order_action = { kind = "series-sort" },
         states = states, indexes = indexes, current_index = cur, next_book = next_book,
         progress = { count = #books, finished = finished, reading = reading },
         select = sel ~= nil, selected = sel and function(b) return sel.ids[b.id] and true or false end,
@@ -1172,7 +1248,7 @@ function Browser:buildSeriesPage(m, books, view)
             clock = datetime.secondsToHour(os.time(), G_reader_settings:isTrue("twelve_hour_clock")) },
         body = function(f) return LV.seriesBody(sm, f) end,
         pager = { page = self.page, pages = layout.pages,
-            range = #books > 0 and T(_("Books %1 – %2"), first, last) or nil, jump = false },
+            range = #shown > 0 and T(_("Books %1 – %2"), first, last) or nil, jump = false },
     }
     if sel and sel.sheet then ctx.sheet = LV.optionsSheet(self:selectSheetModel()) end
     return LV.build(ctx)
@@ -1193,7 +1269,7 @@ function Browser:librarySheetModel(sheet)
         return { pick = true, title = _("Genre"), options = options, page = sheet.pick_page }
     elseif sheet.pick == "format" then
         local options = { { label = _("Any"), value = false, on = s.format == nil } }
-        for _i, f in ipairs(lib:formats()) do options[#options + 1] = { label = f.name .. " (" .. f.count .. ")", value = f.name, on = s.format == f.name } end
+        for _i, f in ipairs(lib:formats(self:comicsScope(self.params))) do options[#options + 1] = { label = f.name .. " (" .. f.count .. ")", value = f.name, on = s.format == f.name } end
         return { pick = true, title = _("Format"), options = options, page = sheet.pick_page }
     elseif sheet.pick == "language" then
         local options = { { label = _("Any language"), value = false, on = s.language == nil } }
@@ -1289,6 +1365,8 @@ function Browser:librarySheetModel(sheet)
     return {
         title = _("Sort and filter"),
         sources = sources,
+        -- 1.5.16: Books or Comics (when comics are kept apart and there are any).
+        kinds = self:showsComicsSwitch(self.params) and { labels = { _("Books"), _("Comics") }, selected = s.kind == "comics" and 2 or 1 } or nil,
         sorts = { labels = sort_labels, selected = sort_index },
         names = (s.sort == "author" or by_last) and { labels = { _("First name"), _("Last name") }, selected = by_last and 2 or 1 } or nil,
         order = { labels = order_labels, selected = s.order and 2 or 1 },
@@ -1301,7 +1379,8 @@ function Browser:libraryOpenSheet(kind, pick)
     if kind == "jump" then self.library_sheet = { kind = "jump" }
     else
         local p = self.params
-        local staged = { sort = p.sort or "title", order = p.order, read_status = p.read_status }
+        local staged = { sort = p.sort or "title", order = p.order, read_status = p.read_status,
+            kind = self.settings.library_kind == "comics" and "comics" or "books" }
         for _i, key in ipairs(FILTER_KEYS) do staged[key] = p[key] end
         self.library_sheet = { kind = "sort", pick = pick, staged = staged }
     end
@@ -1315,6 +1394,9 @@ function Browser:libraryApplySheet()
         for _i, key in ipairs({ "sort", "order", "read_status" }) do self.params[key] = s[key] end
         for _i, key in ipairs(FILTER_KEYS) do self.params[key] = s[key] end
         if s.read_status == "all" then self.params.read_status = nil end
+        if s.kind and s.kind ~= (self.settings.library_kind or "books") and self:showsComicsSwitch(self.params) then
+            self:persistSetting("library_kind", s.kind)
+        end
         self.page = 1
         if not self.library_scoped then self:saveLibraryParams(self.params) end
         if s.sort == "published" then self:askLibraryDates() end
@@ -1362,6 +1444,11 @@ function Browser:libraryRun(a)
         if sheet then self:libraryApplySheet() end
     elseif k == "sheet-sort" and sheet and sheet.staged then
         sheet.staged.sort = (sortsFor(sheet.staged.read_status))[a.index] or "title"; sheet.staged.order = nil; self:updateItems()
+    elseif k == "sheet-kind" and sheet and sheet.staged then
+        -- A format chosen for one is dropped: the other has other formats.
+        local to = a.index == 2 and "comics" or "books"
+        if sheet.staged.kind ~= to then sheet.staged.kind = to; sheet.staged.format = nil end
+        self:updateItems()
     elseif k == "sheet-names" and sheet and sheet.staged then
         sheet.staged.sort = a.index == 2 and "author_last" or "author"; self:updateItems()
     elseif k == "sheet-order" and sheet and sheet.staged then
@@ -1443,9 +1530,10 @@ function Browser:loadReadBooks()
     for _i, b in ipairs(self.local_library.books or {}) do if b.readStatus == "read" then ids[b.id] = true end end
     self:loadBooks({ read_status = "read", sort = "last_read", ids = ids }, _("Read"))
 end
-function Browser:loadBooks(params, title, from_index, source)
+function Browser:loadBooks(params, title, from_index, source, page)
     params = params or {}
     self.select = nil
+    self.return_to_comics = nil
     -- Opened from the Authors or Series list: Back returns to it, at the
     -- page it was on (1.4.19: it went back to the first, #–A).
     self.return_to_index = from_index and self.index_kind or nil
@@ -1467,7 +1555,12 @@ function Browser:loadBooks(params, title, from_index, source)
         for key, value in pairs(params) do merged[key] = value end
         params = merged
     end
-    self.mode = "library"; self.params = params; self.page = 1; self.library_title = title or _("Library")
+    -- 1.5.17: a series page opens in the order last chosen on one.
+    local kept = self.settings.series_page_sort
+    if params.series and not params.search and type(kept) == "table" and kept.sort then
+        params.sort, params.order = kept.sort, kept.order
+    end
+    self.mode = "library"; self.params = params; self.page = page or 1; self.library_title = title or _("Library")
     self.library_sheet = nil; self.select = nil
     self:updateItems()
 end
@@ -2213,13 +2306,35 @@ function Browser:showGenresSheet(b)
     if not ok then require("logger").warn("Aleph: genres sheet failed:", err); self:loadSection("genres") end
 end
 -- Highlight of the day: the whole passage in a drawer, the book a tap away.
+-- 1.5.13: Open in book (at the passage) and Next quote (Home keeps the new
+-- one for the rest of the day).
 function Browser:showHighlightOfTheDay(hl)
     local ok, err = pcall(function()
-        require("aleph_highlight_sheet").open(hl, function(id)
-            if not self.closed then self:loadBookDetail(id) end
-        end)
+        local pool = Local.highlightPool(self.local_library:dashboardLists().highlights, self.settings.hotd_colours)
+        require("aleph_highlight_sheet").open(hl, {
+            on_details = function(id) if not self.closed then self:loadBookDetail(id) end end,
+            on_open = function(h) self:openAtHighlight(h) end,
+            can_next = #pool > 1,
+            on_next = function() return self:nextHighlightOfTheDay() end,
+            on_close = function(changed) if changed and not self.closed then self:refreshData() end end,
+        })
     end)
     if not ok then require("logger").warn("Aleph: highlight drawer failed:", err); self:loadBookDetail(hl.bookId) end
+end
+function Browser:nextHighlightOfTheDay()
+    local today = os.date("%Y-%m-%d")
+    local n = Local.hotdSkip(self.settings, today) + 1
+    self:persistSetting("hotd_skip", { day = today, n = n })
+    return Local.highlightOfTheDay(self.local_library:dashboardLists().highlights, self.settings.hotd_colours,
+        tonumber(os.date("%j")), n)
+end
+function Browser:openAtHighlight(h)
+    local path = h and h.bookId
+    if type(path) ~= "string" or not require("libs/libkoreader-lfs").attributes(path, "mode") then
+        return self:message(_("This book is no longer on this device. Refresh the library."))
+    end
+    self:onClose()
+    require("aleph_goto").open(path, h)
 end
 function Browser:openKindleBook(b)
     local KL = require("aleph_kindle_library")
@@ -2514,11 +2629,15 @@ function Browser:menuRun(page, a)
     if k == "link" then
         page:close()
         local link = a.link
-        if link == "library" then self:loadBooks({})
+        if link == "library" then
+            -- 1.5.14: Menu > Library is the books (Menu > Comics the comics).
+            if self.settings.library_kind == "comics" then self:persistSetting("library_kind", "books") end
+            self:loadBooks({})
         elseif link == "read" then self:loadReadBooks()
         elseif link == "collections" then self:loadBooks({}); self:libraryOpenSheet("sort", "collection")
         elseif link == "history" then self:loadHistory()
         elseif link == "hidden" then self:loadHiddenBooks()
+        elseif link == "comics" then self:loadComics()
         elseif link == "authors" or link == "series" or link == "genres" then self:loadSection(link)
         elseif link == "cweb" then self:loadBooks({}, nil, nil, "cweb") end
     elseif k == "customize" then
@@ -2544,6 +2663,14 @@ function Browser:loadHiddenBooks()
     if not (lib and lib.hiddenCount and lib:hiddenCount() > 0) then return self:message(_("No hidden books.")) end
     self:loadBooks({ hidden = "only", sort = "title" }, _("Hidden books"), nil, "local")
 end
+-- 1.5.13: the comics, apart from the Library list (Settings > Library).
+-- 1.5.14: the Library with its switch on Comics.
+function Browser:loadComics()
+    local lib = self.local_library
+    if not (lib and lib.comicCount and lib:comicCount() > 0) then return self:message(_("No comics on this device.")) end
+    self:persistSetting("library_kind", "comics")
+    self:loadBooks({}, nil, nil, "local")
+end
 -- The books that were opened, most recent first.
 function Browser:loadHistory()
     local ids = {}
@@ -2565,7 +2692,7 @@ function Browser:showAbout()
     local dialog
     dialog = require("ui/widget/buttondialog"):new{ title = "Aleph " .. require("aleph_prefs").VERSION, text =
         "Powered by BookOrbit\nCopyright (C) 2025-2026 neon.\nAdditional copyright is held by the respective BookOrbit contributors.\nOriginal project: https://github.com/bookorbit/bookorbit\n\n" ..
-        "This is a modified version of BookOrbit and is not an official BookOrbit release. Modified 2026-12-13.\n\n" ..
+        "This is a modified version of BookOrbit and is not an official BookOrbit release. Modified 2026-12-16.\n\n" ..
         "Licensed under the GNU Affero General Public License, version 3 only, with additional terms. This software is provided without warranty. You may redistribute and modify it under those terms.\n\n" ..
         "Complete source is included in aleph.koplugin. See LICENSE, ADDITIONAL_TERMS.md and MODIFICATIONS.md. Books and statistics come from KOReader; Syncthing operates independently.",
         buttons = { { { text = _("Powered by BookOrbit ↗"), callback = function()
@@ -2800,6 +2927,8 @@ function Browser:onBack()
         local kind, page = self.return_to_index, self.return_index_page
         self.return_to_index, self.return_index_page = nil, nil
         self:loadIndex(kind, page)
+    elseif self.mode == "library" and self.return_to_comics and not self.index_kind then
+        self:loadBooks({}, nil, nil, "local", self.return_to_comics)
     elseif self.mode == "library" and self.params and self.params.search then
         -- 1.3.85/88: Back from a search goes to where the search was started:
         -- the whole library (same source, Calibre-Web's or the device's) as it was
@@ -2854,6 +2983,14 @@ end
 local BOARD_ACTIONS = {}
 
 BOARD_ACTIONS["noop"] = function() end
+BOARD_ACTIONS["series-sort"] = function(self) self:showSeriesSorts() end
+-- 1.5.14: a series of comics from the Comics list: its series page; Back
+-- returns to the list, at the page it was on.
+BOARD_ACTIONS["comics-series"] = function(self, a)
+    local page = self.page
+    self:loadBooks({ series = a.series, sort = "series" }, a.series, nil, "local")
+    self.return_to_comics = page
+end
 BOARD_ACTIONS["back"] = function(self) self:onBack() end
 BOARD_ACTIONS["menu"] = function(self) self:showMenu() end
 BOARD_ACTIONS["page"] = function(self, a) self:boardFlip(a.delta) end
@@ -2920,12 +3057,6 @@ BOARD_ACTIONS["booksheet"] = function(self)
         pcall(function() require("aleph_toast").show(_("The Booksheet is not installed, or is turned off in KOReader's plugin manager."), { icon = "info", timeout = 3 }) end)
     end
 end
--- 1.4.60: a Book Marks review from The Booksheet widget.
-BOARD_ACTIONS["book-marks"] = function(_self, a)
-    if not require("aleph_book_marks").open(a.index) then
-        pcall(function() require("aleph_toast").show(_("This review could not be opened."), { icon = "info", timeout = 3 }) end)
-    end
-end
 -- 1.4.15: the Battery widget's details page.
 BOARD_ACTIONS["battery"] = function() require("aleph_battery").open() end
 BOARD_ACTIONS["olympus"] = function(self)
@@ -2954,6 +3085,7 @@ BOARD_ACTIONS["link"] = function(self, a)
     elseif a.link == "collections" then self:loadBooks({}); self:libraryOpenSheet("sort", "collection")
     elseif a.link == "history" then self:loadHistory()
     elseif a.link == "hidden" then self:loadHiddenBooks()
+    elseif a.link == "comics" then self:loadComics()
     elseif a.link == "search" then self:promptSearch()
     elseif a.link == "read" then self:loadReadBooks()
     else self:loadBooks({}) end

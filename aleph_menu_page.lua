@@ -247,7 +247,9 @@ end
 
 function MenuPage:onHoldPage(_, ges)
     local area = ges and ges.pos and self:hitAt(ges.pos)
-    if area and area.action and self.on_hold then self.on_hold(self, area.action) end
+    if area and area.action and self.on_hold and not require("aleph_rerender").block(self.name) then
+        self.on_hold(self, area.action)
+    end
     return true
 end
 
@@ -297,6 +299,9 @@ function MenuPage:runAction(action)
         self:close()
         return
     end
+    -- 1.5.8: while KOReader re-renders the open book, a toast instead
+    -- (aleph_rerender.lua); Back and Close above still work.
+    if require("aleph_rerender").block(self.name) then return end
     if self.on_action then self.on_action(self, action) end
 end
 

@@ -2,27 +2,39 @@
 local T = require("ffi/util").template
 local _ = require("aleph_gettext")
 local BoardUtil = {}
-local function parseIsoTimestamp(value)
+-- Aleph, 1.5.2: an ISO time as seconds, its zone heeded: "Z" is UTC, "+03:00"
+-- / "-0500" that far from UTC; with no zone, UTC when `bare` is "utc", else
+-- the e-reader's own time. KOReader's datetime.stringISO8601ToSeconds reads
+-- every time as the e-reader's own, so Aleph's last-read times (saved as UTC,
+-- "...Z") read as hours off east or west of UTC: "3 h ago" just after
+-- closing a book at UTC+3 (GitHub issue 19).
+function BoardUtil.isoToSeconds(value, bare)
     if type(value) ~= "string" then return nil end
-    local year, month, day, hour, min, sec = value:match("^(%d%d%d%d)-(%d%d)-(%d%d)T(%d%d):(%d%d):(%d%d)")
+    local year, month, day, hour, min, sec, rest = value:match("^%s*(%d%d%d%d)-(%d%d)-(%d%d)[T ](%d%d):(%d%d):(%d%d)(.*)$")
     if not year then return nil end
-    local as_local = os.time({
-        year = tonumber(year),
-        month = tonumber(month),
-        day = tonumber(day),
-        hour = tonumber(hour),
-        min = tonumber(min),
-        sec = tonumber(sec),
-    })
+    local fields = { year = tonumber(year), month = tonumber(month), day = tonumber(day),
+        hour = tonumber(hour), min = tonumber(min), sec = tonumber(sec) }
+    rest = rest:gsub("^%.%d+", "")
+    local sign, zh, zm = rest:match("^([%+%-])(%d%d):?(%d%d)")
+    if rest:match("^[Zz]") then sign, zh, zm = "+", "00", "00" end
+    if not sign and bare ~= "utc" then return os.time(fields) end
+    local as_local = os.time(fields)
     if not as_local then return nil end
     -- The probe table must infer DST exactly like the parsed table above did
-    -- (os.date("!*t") pins isdst=false, which skews zones currently in DST by
-    -- an hour), so both conversions share the same offset.
-    local probe = os.date("!*t")
+    -- (os.date("!*t") pins isdst=false), and is taken at that moment, so a
+    -- time on the other side of a DST change gets its own offset.
+    local probe = os.date("!*t", as_local)
     probe.isdst = nil
-    local offset = os.time() - os.time(probe)
-    return as_local + offset
+    local utc = as_local + (as_local - os.time(probe))
+    if sign then
+        local shift = tonumber(zh) * 3600 + tonumber(zm) * 60
+        utc = sign == "+" and utc - shift or utc + shift
+    end
+    return utc
 end
+
+-- Times without a zone are UTC here, as before.
+local function parseIsoTimestamp(value) return BoardUtil.isoToSeconds(value, "utc") end
 
 -- A coarse relative label for a UTC timestamp: "just now", "12 min ago",
 -- "3 h ago", "yesterday", "5 days ago". Nil when the value cannot be parsed.

@@ -568,6 +568,8 @@ function ListView.bookRow(w, hh, b, o)
     else
         local parts = {}
         if st and b.title and b.title ~= "" then table.insert(parts, b.title) end
+        -- 1.5.14: a series of comics shown as one entry: how many.
+        if b.group and b.count then table.insert(parts, ListData.bookCount(b.count)) end
         if b.authors and b.authors[1] then table.insert(parts, b.authors[1]) end
         if series then table.insert(parts, series) end
         second = #parts > 0 and table.concat(parts, " · ") or nil
@@ -771,7 +773,10 @@ function ListView.sectionHead(w, o)
     if o.icon then table.insert(items, icon(o.icon, px(16), { sw = 2.25 })) end
     table.insert(items, text(o.label, { s = 14, b = true, data = true }))
     if o.count then table.insert(items, text(tostring(o.count), { s = 13, col = INK.g4 })) end
+    -- 1.5.16: a head that sorts (the series page): a chevron, and a tap.
+    if o.action then table.insert(items, icon("chevron-down", px(13), { sw = 2.75, col = "g4" })) end
     local left = hstack({ gap = px(8), valign = "bottom" }, items)
+    if o.action then left = region(left, o.action, o.row or "section-head", o.key) end
     local row = hstack({ w = w, h = px(36) - px(6) - line1(), valign = "bottom" }, { left, flex(0), o.right or false })
     return vstack({ w = w }, { row, space(nil, px(6)), BoardUI.rect(w, line1(), INK.black) })
 end
@@ -1204,10 +1209,17 @@ function ListView.sortSheet(sheet)
             }
             -- Aleph modification, 2026-11-21 (1.3.17): which books, once
             -- Calibre-Web is set up: this device's or Calibre-Web's.
-            if sheet.sources then
+            if sheet.sources or sheet.kinds then
                 table.insert(items, ListView.sheetLabel(inner, _("Library")))
+            end
+            if sheet.sources then
                 table.insert(items, ListView.segmented(inner, sheet.sources.labels, sheet.sources.selected,
                     function(i) return { kind = "sheet-source", index = i } end, { h = 40, s = 13, row = "sheet-source", key = "source" }))
+            end
+            -- 1.5.16: Books or Comics.
+            if sheet.kinds then
+                table.insert(items, ListView.segmented(inner, sheet.kinds.labels, sheet.kinds.selected,
+                    function(i) return { kind = "sheet-kind", index = i } end, { h = 36, s = 13, row = "sheet-kind", key = "kind" }))
             end
             for _i, it in ipairs({
                 ListView.sheetLabel(inner, _("Sort by")),
@@ -1237,6 +1249,7 @@ function ListView.sortSheet(sheet)
                 local rh = #sheet.rows > 4 and (sheet.names and 40 or 44) or 50
                 -- The Library switch above takes room too.
                 if sheet.sources then rh = rh - (#sheet.rows > 4 and 4 or 6) end
+                if sheet.kinds then rh = rh - 4 end
                 -- 1.3.44: Calibre-Web's On this device and Update all rows too.
                 if #sheet.rows > 6 then rh = math.min(rh, 36) end
                 for i, r in ipairs(sheet.rows) do
@@ -1530,7 +1543,8 @@ function ListView.seriesBody(m, f)
     else
         hero = hstack({ w = f.w, h = hero_h, gap = px(20) }, { deck, vstack({ w = tw, h = hero_h }, { flex(0), summary_col, flex(0) }) })
     end
-    local head = ListView.sectionHead(list_w, { icon = "layers-2", label = m.order_label or _("Reading order"), count = #all_books, right = ListView.viewToggle(m.view, "series-head") })
+    local head = ListView.sectionHead(list_w, { icon = m.order_action and "arrow-up-down" or "layers-2", label = m.order_label or _("Reading order"), count = #all_books,
+        right = ListView.viewToggle(m.view, "series-head"), action = m.order_action, row = "series-head", key = "series-sort" })
     local list_h = page == 1 and layout.list_h1 or layout.list_hn
     local content = seriesList(books, layout, list_h, list_w, m)
     local list = vstack({ w = list_w }, { head, space(nil, px(8)), content })

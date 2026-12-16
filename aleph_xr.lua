@@ -264,6 +264,8 @@ end
 -- for where the names it has are mentioned). on_done(ok) when it is over.
 -- Returns false when it cannot start.
 function XR.scan(ui, on_done, keep_names)
+    -- 1.5.8: it reads the book, which is reopened after a re-render.
+    if require("aleph_rerender").running() then return false end
     if not XR.supported(ui) then return false end
     if job then
         if on_done and job.file == ui.document.file then table.insert(job.done, on_done) end

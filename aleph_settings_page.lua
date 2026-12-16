@@ -117,6 +117,7 @@ local function librarySummary(settings)
     if settings.cover_shape == "fill" then parts[#parts + 1] = _("covers filled")
     elseif settings.cover_shape == "stretch" then parts[#parts + 1] = _("covers stretched") end
     if settings.extra_filters == true then parts[#parts + 1] = _("extra filters") end
+    if settings.comics_apart == false then parts[#parts + 1] = _("comics among books") end
     return table.concat(parts, " · ")
 end
 
@@ -554,10 +555,6 @@ local function homeBody(page, w, compact)
     table.insert(rows, MenuUI.row(iw, { label = _("Move widgets freely"),
         sub = sub(_("One Move button when editing Home: arrows move a widget to any cell, and Page to any page, instead of Earlier and Later")), h = compact and 56 or 64,
         toggle = settings.move_bar == true, action = { kind = "move-bar" } }))
-    -- 1.4.60: Book Marks' reviews in The Booksheet widget (on unless turned off).
-    table.insert(rows, MenuUI.row(iw, { label = _("Book Marks in The Booksheet"),
-        sub = sub(_("Reviews from bookmarks.reviews among The Booksheet widget's headlines")), h = compact and 56 or 64,
-        toggle = settings.booksheet_bookmarks_off ~= true, action = { kind = "book-marks-toggle" } }))
     -- 1.3.97: how often the clock is drawn again (each draw wakes KOReader).
     local clock_values = { 1, 5, 0 }
     table.insert(rows, segRow(iw, _("Clock updates"), sub(_("Fewer updates save battery")),
@@ -809,6 +806,14 @@ local function libraryBody(page, w)
             sub = titles and _("Title and details under each cover") or _("Off: covers only, with more room for them"),
             h = 64, toggle = titles, action = { kind = "grid-titles" } }),
     })))
+    -- 1.5.13: comics in a list of their own (Menu > Comics).
+    local apart = settings.comics_apart ~= false
+    table.insert(items, space(nil, px(16)))
+    table.insert(items, MenuUI.section(w, _("Comics"), MenuUI.group(w, {
+        MenuUI.row(iw, { icon = "image", label = _("Keep comics apart"),
+            sub = apart and _("CBZ, CBR and books in a Comics or Manga folder: on the Library's Comics side, apart from the books") or _("Off: comics are listed with the books"),
+            h = 64, toggle = apart, action = { kind = "comics-apart" } }),
+    })))
     -- Language, Pages and Released in Sort and filter: off until asked for,
     -- since the first time reads every book's details.
     local extra = settings.extra_filters == true
@@ -1049,8 +1054,8 @@ local function aboutBody(page, w)
         }),
         space(nil, px(16)),
         MenuUI.group(w, {
-            -- 1.3.951: only when tapped; nothing is installed (aleph_update_check.lua).
-            MenuUI.row(iw, { icon = "refresh-cw", label = _("Check for updates"), sub = _("Looks on GitHub for a newer release. Nothing is installed"),
+            -- 1.3.951: only when tapped; 1.5.1: offers to install a newer release (aleph_update_check.lua).
+            MenuUI.row(iw, { icon = "refresh-cw", label = _("Check for updates"), sub = _("Looks on GitHub for a newer release and offers to install it"),
                 h = 64, chevron = true, action = { kind = "update-check" } }),
             MenuUI.row(iw, { icon = "file-text", label = _("Legal notices"), sub = _("Licence, credits and what was changed"), chevron = true, action = { kind = "legal" } }),
         }),
@@ -1698,12 +1703,6 @@ ACTIONS["move-bar"] = function(page, action, browser, settings)
     page:refresh()
 end
 
-ACTIONS["book-marks-toggle"] = function(page, action, browser, settings)
-    browser:persistSetting("booksheet_bookmarks_off", settings.booksheet_bookmarks_off ~= true or nil)
-    browser:updateItems()
-    page:refresh()
-end
-
 ACTIONS["clock-every"] = function(page, action, browser, settings)
     browser:persistSetting("clock_every", action.value)
     pcall(function() browser:rearmClock() end)
@@ -1907,6 +1906,11 @@ ACTIONS["series-articles"] = function(page, action, browser, settings)
     browser:persistSetting("series_ignore_articles", settings.series_ignore_articles == false)
     -- The Series list and its letters are made again.
     pcall(function() browser.local_library:touch() end)
+    page:refresh()
+end
+
+ACTIONS["comics-apart"] = function(page, action, browser, settings)
+    browser:persistSetting("comics_apart", settings.comics_apart == false)
     page:refresh()
 end
 

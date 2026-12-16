@@ -103,12 +103,24 @@ function Palette.resetHex(class, id)
     update(class, id, function(mine) mine.hex = nil end)
 end
 
-local function colorOf(hex)
-    return Blitbuffer.colorFromString(hex)
+-- Night mode turns the whole screen negative, colours too: a colour drawn
+-- for a swatch is turned negative first, so it shows as itself (issue #20).
+-- Only on colour screens; the hex itself (saved, edited) never changes.
+local function shown(hex)
+    local screen = Device.screen
+    if not (screen and screen.night_mode and screen.isColorEnabled and screen:isColorEnabled()) then return hex end
+    local r, g, b = tostring(hex):match("#?(%x%x)(%x%x)(%x%x)")
+    if not r then return hex end
+    return string.format("#%02X%02X%02X", 255 - tonumber(r, 16), 255 - tonumber(g, 16), 255 - tonumber(b, 16))
 end
 
--- Dark swatches get a white check, light ones a black one.
+local function colorOf(hex)
+    return Blitbuffer.colorFromString(shown(hex))
+end
+
+-- Dark swatches get a white check, light ones a black one (as drawn).
 local function luminance(hex)
+    hex = shown(hex)
     local r, g, b = tostring(hex):match("#?(%x%x)(%x%x)(%x%x)")
     if not r then return 1 end
     return (0.299 * tonumber(r, 16) + 0.587 * tonumber(g, 16) + 0.114 * tonumber(b, 16)) / 255
@@ -605,6 +617,7 @@ end
 -- the sheet edits the selection, and closing it makes the highlight, as
 -- KOReader's own prompts do. opts.only: "style" or "color" to show just that.
 function Highlight.openSheet(hl, index, opts)
+    if require("aleph_rerender").block("highlight") then return nil end
     opts = opts or {}
     local class = require("apps/reader/modules/readerhighlight")
     local c = { hl = hl, index = index, opts = opts, class = class, style_step = 0, finished = false }
@@ -1076,6 +1089,12 @@ end
 -- (on colour screens), then a row of buttons with Highlight and Style. More
 -- opens the full list of KOReader's buttons (with Back to this menu).
 function Highlight.openSelection(hl)
+    -- 1.5.8: not while the book re-renders; the selection is let go (KOReader
+    -- does not reload the book while text is selected).
+    if require("aleph_rerender").block("selection") then
+        pcall(function() if hl.hold_pos or hl.selected_text then hl:clear() end end)
+        return nil
+    end
     local c = { hl = hl, selection = true, util = require("util"), by_letter = false }
     if not (hl.selected_text and hl.selected_text.pos0 and hl.selected_text.pos1) then return false end
     local panel = Panel:new{
@@ -1256,6 +1275,7 @@ end
 -- For the other restyled screens (the bookmark filters, the page background).
 Highlight.palette = Palette
 Highlight.colorOf = colorOf
+Highlight.shown = shown
 Highlight.styleSample = styleSample
 Highlight.styleTile = styleTile
 

@@ -806,6 +806,7 @@ end
 
 -- text: a word or a selection; the sheet opens on its name when it is one.
 function Page.open(ui, selected)
+    if require("aleph_rerender").block("X-Ray") then return nil end
     if selected and selected ~= "" then
         local entry, index = XR.find(ui, selected)
         if entry and not entry.hidden then return openSheet(ui, "entry", index) end

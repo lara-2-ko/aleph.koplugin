@@ -471,6 +471,27 @@ function StatsReader.getSessionRecords(since)
     end)
 end
 
+-- Aleph modification, 2026-12-14: when a book (by its md5) was last read
+-- before the time `t`, or 0 when never; for Clear the Backlog.
+function Session:lastReadBefore(ids, t)
+    if not ids or #ids == 0 then return 0 end
+    local marks = {}
+    for _ = 1, #ids do table.insert(marks, "?") end
+    local params = {}
+    for i, id in ipairs(ids) do params[i] = id end
+    params[#params + 1] = t
+    local res = self:select("SELECT MAX(start_time) FROM page_stat_data WHERE id_book IN ("
+        .. table.concat(marks, ",") .. ") AND start_time < ?;", params)
+    return res and tonumber(res[1][1]) or 0
+end
+
+function StatsReader.getLastReadBefore(md5, t)
+    if type(md5) ~= "string" or md5 == "" then return 0 end
+    return remembered("before:" .. md5 .. ":" .. tostring(t), function()
+        return withSession(function(session) return session:lastReadBefore(session:bookIds(md5), t) end)
+    end)
+end
+
 function StatsReader.getBookPace(md5, days)
     return remembered("pace:" .. tostring(md5) .. ":" .. tostring(days), function()
         return withSession(function(session) return session:bookPace(session:bookIds(md5), days) end)

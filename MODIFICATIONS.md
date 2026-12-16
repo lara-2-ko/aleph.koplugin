@@ -7,6 +7,24 @@ follows the list.
 
 ## Changes by version
 
+- 2026-12-16 — 1.5.18: Book Marks reviews left to The Booksheet
+- 2026-12-16 — 1.5.17: Series pages remember their order
+- 2026-12-16 — 1.5.16: Books / Comics in Sort and filter, and series pages sort their books
+- 2026-12-16 — 1.5.15: Comic series as one entry, and a Books / Comics switch in the Library
+- 2026-12-16 — 1.5.14: Comics have a list of their own, apart from the Library
+- 2026-12-16 — 1.5.13: Highlight of the day can open the book at the quote and show another quote
+- 2026-12-16 — 1.5.12: Series stored the EPUB 3 way are read from books never opened
+- 2026-12-15 — 1.5.11: Goodreads changes go through when one page asks for a robot check
+- 2026-12-15 — 1.5.10: Panels that shrink no longer leave their old edges on screen
+- 2026-12-15 — 1.5.9: Highlight colour swatches show their true colours in night mode
+- 2026-12-14 — 1.5.8: Aleph waits while KOReader re-renders the book
+- 2026-12-14 — 1.5.7: Book Marks reviews are fetched again after Home is built
+- 2026-12-14 — 1.5.6: Book Marks reviews open with their book covers
+- 2026-12-14 — 1.5.5: Monthly challenge: Clear the Backlog counts only books set aside for 6 months
+- 2026-12-14 — 1.5.4: Picture widget: transparent PNGs show the Home screen through
+- 2026-12-14 — 1.5.3: BookOrbit sync: "Only sync when Wi-Fi is on"
+- 2026-12-13 — 1.5.2: "Read … ago" no longer hours off outside UTC
+- 2026-12-13 — 1.5.1: Check for updates can install a newer release
 - 2026-12-13 — 1.5.0: Version 1.5.0
 - 2026-12-13 — 1.4.109: Year in books: a cover for the highest rated book; sections go on to the next page
 - 2026-12-13 — 1.4.108: Year in books: bigger covers, on more rows, and the author's portrait

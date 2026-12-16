@@ -227,7 +227,7 @@ local function tint(color, amount)
     local function mix(v) return floor(tonumber(v, 16) + (255 - tonumber(v, 16)) * k + 0.5) end
     local R, G, B = mix(r), mix(g), mix(b)
     if Screen:isColorEnabled() then
-        return Blitbuffer.colorFromString(string.format("#%02X%02X%02X", R, G, B))
+        return HL().colorOf(string.format("#%02X%02X%02X", R, G, B))
     end
     return Blitbuffer.Color8(floor(0.299 * R + 0.587 * G + 0.114 * B + 0.5))
 end
@@ -880,6 +880,7 @@ end
 -- Opens the list; nil when the book has nothing (KOReader's own list then
 -- says so).
 function Bookmarks.open(bm, native, opts)
+    if require("aleph_rerender").block("bookmarks") then return nil end
     local ui = bm.ui
     local entries = Bookmarks.entries(ui)
     if #entries == 0 then return nil end

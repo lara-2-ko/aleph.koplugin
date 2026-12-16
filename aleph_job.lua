@@ -234,6 +234,24 @@ function Job.start(fn, opts)
     local u = util()
     if not u then return nil end
     if Job.quitting then return nil, "quitting" end
+    -- 1.5.8 (crash.log 14 Dec 20:16): not while KOReader re-renders the book
+    -- (aleph_rerender.lua): held back, and started once it is over. The
+    -- caller gets a stand-in it can watch or stop like a process.
+    local okR, Rerender = pcall(require, "aleph_rerender")
+    if okR and Rerender.running() then
+        local name = opts and opts.name
+        if not name then
+            local si = debug.getinfo(2, "S")
+            name = si and si.short_src and si.short_src:match("([%w_]+)%.lua$") or "?"
+        end
+        local token = { held = true, name = name }
+        Rerender.hold(name, function()
+            if token.dropped then return end
+            local pid = Job.start(fn, opts)
+            if pid then token.real = pid else token.dropped = true end
+        end)
+        return token
+    end
     -- 1.4.89 (crash.log 12 Dec 13:25): never a second KOReader copy beside
     -- another one Aleph did not start, and not just after Home is built.
     if opts and (opts.optional or opts.heavy) then
@@ -350,6 +368,10 @@ function Job.start(fn, opts)
 end
 
 function Job.finished(pid)
+    if type(pid) == "table" then
+        if pid.real then return Job.finished(pid.real) end
+        return pid.dropped and true or false
+    end
     local u = util()
     if not u then return true end
     local ok, done = pcall(u.isSubProcessDone, pid)
@@ -359,6 +381,11 @@ function Job.finished(pid)
 end
 
 function Job.stop(pid)
+    if type(pid) == "table" then
+        pid.dropped = true
+        if pid.real then Job.stop(pid.real) end
+        return
+    end
     local u = util()
     if pid then heavy[pid] = nil; live[pid] = nil end
     if not (u and pid) then return end
@@ -387,6 +414,12 @@ function Job.watch(pid, o)
     local low_looks = 0
     poll = function()
         if cancelled then return end
+        -- 1.5.8: a job held back (aleph_rerender.lua): its time starts when it does.
+        if type(pid) == "table" and not pid.real and not pid.dropped then
+            started = os.time()
+            UIManager:scheduleIn(2, poll)
+            return
+        end
         local over = Job.finished(pid)
         local late, low = false, false
         -- 1.3.947: two looks in a row, not one passing dip.

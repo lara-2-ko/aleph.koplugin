@@ -15,8 +15,13 @@ day, and pages read since a time).
                         Genre Explorer   finish a book in a genre you had not
                                          finished before (fewer than 5
                                          genres in the last 6 months)
-                        Clear the Backlog  finish a book this month (a book
-                                         in progress untouched for 6 months)
+                        Clear the Backlog  finish a book this month that you
+                                         had read before and then not
+                                         touched for 6 months before the
+                                         month began (a book in progress
+                                         untouched for 6 months). A book
+                                         first opened this month does not
+                                         count (Aleph, 2026-12-14).
                         Streak Builder   read 5 days in a row this month
                                          (not done yet this month)
                         New Voice        finish a book by an author you had
@@ -63,7 +68,7 @@ M.CHALLENGES = {
       desc = function() return _("Finish a book in a genre new to you this month") end },
     { id = "finish-oldest", target = 1,
       title = function() return _("Clear the Backlog") end,
-      desc = function() return _("Finish a book you have been reading for a while") end },
+      desc = function() return _("Finish a book you had set aside for 6 months or more") end },
     { id = "streak-builder", target = 5,
       title = function() return _("Streak Builder") end,
       desc = function() return _("Read 5 days in a row this month") end },
@@ -94,11 +99,24 @@ end
 -- now: the time. Returns { id, title, desc, progress, target, done }.
 -- chosen: the challenge already chosen for this month (kept, so it does
 -- not change as the month goes on), or nil to choose it.
-function M.challenge(finished, reading, month_days, pages_month, now, chosen)
+-- last_read_before(book, t): when the book was last read before the time
+-- t (KOReader's statistics), or nil/0 when never; for Clear the Backlog.
+
+-- The start of the month six months before the one `now` is in.
+function M.backlogCutoff(now)
+    local t = os.date("*t", now)
+    local y, m = t.year, t.month - 6
+    if m < 1 then y, m = y - 1, m + 12 end
+    return os.time{ year = y, month = m, day = 1, hour = 0 }
+end
+
+function M.challenge(finished, reading, month_days, pages_month, now, chosen, last_read_before)
     now = now or os.time()
     local month = os.date("%Y-%m", now)
     local six = os.date("%Y-%m-%d", now - 182 * 86400)
-    local stale_before = now - 182 * 86400
+    local nt = os.date("*t", now)
+    local month_start = os.time{ year = nt.year, month = nt.month, day = 1, hour = 0 }
+    local stale_before = M.backlogCutoff(now)
     local pages_sum, pages_n = 0, 0
     local genres6, genres6_n = {}, 0
     local before_genres, before_authors, author_books = {}, {}, {}
@@ -150,7 +168,14 @@ function M.challenge(finished, reading, month_days, pages_month, now, chosen)
             end
         end
     elseif id == "finish-oldest" then
-        current = #month_books > 0 and 1 or 0
+        -- Only a book read before, then left untouched from the cutoff to
+        -- the start of this month; a book first opened this month does not.
+        for _i, b in ipairs(month_books) do
+            local ok, last = false, nil
+            if type(last_read_before) == "function" then ok, last = pcall(last_read_before, b, month_start) end
+            last = ok and tonumber(last) or 0
+            if last > 0 and last < stale_before then current = current + 1 end
+        end
     elseif id == "streak-builder" then
         current = streak
     elseif id == "new-author" then

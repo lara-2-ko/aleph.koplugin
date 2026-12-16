@@ -426,6 +426,9 @@ function GoodreadsApiLegacy:_ensure_csrf_token(force)
   }
 
   local token
+  -- 1.5.11: a robot check on one page (Goodreads puts one on /review/list)
+  -- no longer stops the search: the next page may still answer.
+  local waf_seen = false
   for _i, url in ipairs(self:_csrf_urls()) do
     local code, body, resp_headers = self:_request(
       "GET", url, nil, html_headers, { follow_redirects = true }
@@ -435,19 +438,21 @@ function GoodreadsApiLegacy:_ensure_csrf_token(force)
       return nil
     end
     local auth_err = self:_auth_error(code, body, resp_headers)
-    if auth_err then
+    if auth_err == "waf_challenge" then
+      waf_seen = true
+    elseif auth_err then
       self:reset_csrf_token()
       report_error(self, auth_err)
       return nil
-    end
-    if code == 200 then
+    elseif code == 200 then
       token = self:_absorb_session_page(body or "")
       if token then break end
     end
   end
 
   if not token then
-    report_error(self, PARSE_ERROR)
+    self:reset_csrf_token()
+    report_error(self, waf_seen and "waf_challenge" or PARSE_ERROR)
     return nil
   end
 
@@ -627,6 +632,10 @@ function GoodreadsApiLegacy:get_review_state(book_id)
     report_error(self, PARSE_ERROR)
     return nil
   end
+
+  -- 1.5.11: keep the page's token, so a change sent next needs no other page.
+  local page_token = GoodreadsParser.parse_csrf_token(body or "")
+  if page_token then self._csrf_token = page_token end
 
   if parsed.exclusive_shelves and self.settings then
     self.settings:setExclusiveShelves(parsed.exclusive_shelves)

@@ -64,6 +64,11 @@ local function toHex(r, g, b)
 end
 
 local function color(r, g, b)
+    -- Night mode turns the screen negative: drawn negative, it shows as itself.
+    local screen = require("device").screen
+    if screen and screen.night_mode and screen.isColorEnabled and screen:isColorEnabled() then
+        r, g, b = 255 - r, 255 - g, 255 - b
+    end
     return Blitbuffer.ColorRGB32(r, g, b, 0xFF)
 end
 
